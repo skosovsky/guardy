@@ -317,7 +317,7 @@ Results depend on machine/workload and do not measure arbitrary callback latency
 semantic accuracy or production throughput. Streaming before/after boundaries and
 partition/work limitations are recorded in [STREAM_MEASUREMENTS.md](STREAM_MEASUREMENTS.md).
 
-Release uses Bash, Git, Make and Go. `make release-patch` / `make release-break`
+Release uses Bash, Git, Make, Python 3.9+ and Go. `make release-patch` / `make release`
 validate the selected source in an isolated checkout, prepare internal manifests,
 and ask before one atomic push: source to main, candidate to exact module tags.
 Development replacements remain in main. Recovery uses `make release-inspect`,

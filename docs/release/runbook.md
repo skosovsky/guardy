@@ -1,85 +1,71 @@
-# Shell release
+# Releasing Guardy
 
-The common release implementation uses Bash, Git, Make and the standard Go CLI.
-There is no Python release runner or additional Go executable.
+Use Bash, Git, GNU Make, Python 3.9+, Go, golangci-lint and govulncheck v1.11.0.
+Install the scanner with the project toolchain using
+`go install golang.org/x/vuln/cmd/govulncheck@v1.11.0`.
+Run from a clean main checkout. Preserve unrelated work in a separate clone.
+Use GIT_ALLOW_PROTOCOL=https:file and disable commit, tag and push signing in
+the environment for Git and its children. The script also sets those controls.
+Use a single origin at https://github.com/skosovsky/guardy.git. Its canonical
+GitHub SSH spelling is translated in memory. URL rewrites and other destinations
+are rejected. Tests use absolute paths to disposable local bare repositories.
 
-```sh
-make lint
-make test
-make test-integration
-make test-e2e
-make release-patch
-make release-break
-# Optional older source on main:
-make release-patch RELEASE_SOURCE=<full-commit-sha>
-make release-inspect
-make release-resume
-make release-finish
-```
+## Checks before publication
 
-The caller must be on local `main` with a clean tracked/index state. Untracked
-files are preserved and excluded. Source defaults to HEAD; an explicit full SHA
-must be an ancestor of local main. Origin must have exactly one push destination
-and an existing main that can fast-forward to the selected source. An older
-source cannot rewind remote main. The caller's branch, HEAD, files and tags remain
-unchanged throughout the transaction.
+Save the full source SHA. Run the following sequence with GOWORK=off and
+RELEASE_GATE=1. Save output outside the checkout and stop on failure.
+Allow for a second live run on the candidate. Use authorized test resources only.
 
-Versions come from remote root tags. Patch increments patch; break increments
-minor before v1. A breaking transition from v1 to v2 is blocked until an import-path
-migration is implemented. The selected source's `make modules` discovers
-all modules without a separate publication inventory. Root tags
-use `vX.Y.Z`; nested module tags use their directory prefix.
+    make modules
+    make lint
+    make test
+    make test-integration
+    make test-e2e
+    make test-live
+    make vuln
+    make cover
+    make fuzz
+    make bench
 
-The release runs the selected source's lint, fresh unit tests,
-integration tests and e2e tests sequentially in an independent checkout.
-It updates internal requirements to the new version and removes internal development
-replacements only there. Only go.mod/go.sum files may change in the release commit.
-A failed prerequisite, source gate, preparation or candidate identity check prevents push.
+Make matrix runs the same sequence. Check test discovery, excluded names, JSON
+events, skip reasons and exit codes. A tagged suite outside its filter fails.
+An empty group requires inspection of the inventory. CI runs lint, unit,
+integration and e2e. The release also requires the other checks above.
 
-After displaying the source, candidate, destination and exact refs for confirmation,
-one atomic push publishes:
+Verify HEAD, tracked files and index again. Use make release RELEASE_SOURCE=<SHA>
+for the next v0 minor and make release-patch RELEASE_SOURCE=<SHA> for a patch.
+The source must belong to main and allow a fast-forward from remote main.
+A break requires a tracked docs/releases/<version>/NOTICE.md with a matching
+heading. The latest remote stable root tag determines the version. A break
+after v1 requires an import path migration first.
 
-- source SHA to `refs/heads/main`, keeping its development replacements;
-- candidate SHA to the exact root/module release tags, with prepared manifests.
-
-There is no force, broad `--tags`, or non-atomic fallback. Remote main is rechecked
-before push; a concurrent incompatible update rejects publication. Remote tags must
-match exact candidate identities. Remote main must equal source or contain it in
-its history. Publication completes after these remote-ref checks; no consumer
-installation or proxy polling runs after push. Artifact and consumer checks remain
-ordinary Go integration/e2e tests in the source gate.
+All discovered modules get lightweight tags. Only go.mod and go.sum may
+change in the isolated commit. Internal requirements are pinned, local
+replacements removed and checksums generated in dependency order. A private
+file proxy and disposable module cache serve future versions. Public checksums
+remain enabled. An external module consumes the archives without workspace
+or replacements. The complete matrix runs on the exact candidate. Review
+the saved source, candidate, destination, version and each ref before typing y.
+A single unsigned atomic push sends source to main and candidate to the root
+and directory-prefixed tags. A refusal retains the candidate.
 
 ## Recovery
 
-Format-3 plain-text records live under `library-releases/active` in the Git common
-directory. They retain destination, branch, observed remote main, source, candidate,
-version, phase and publication status. Records are never evaluated as shell code.
-A local lock prevents concurrent releases; after process termination, verify the
-process is gone before manually removing a stale lock.
+The common Git directory holds library-releases/active, with plain text
+source, candidate, version, kind, remote, initial-main, module paths, refs,
+phase, status and verification receipt. Gate logs are outside the checkout.
+Never edit the record. Check for a running process before treating a lock as stale.
+Recover older formats with their original tooling.
 
-`inspect` refreshes remote observations. `resume` reuses the same version and
-candidate; unknown results require inspection first. A lost response after push is
-resolved by reading refs. Later forward movement of remote main is acceptable if
-source ancestry is verified; a different tag is always a collision. Recovery never
-rewinds main or overwrites/deletes a tag. `finish` archives only a verified release.
+Use make release-inspect after a lost response. Unknown, partial and colliding
+refs require reconciliation. Never force a push or bump again. With no delivery,
+make release-resume checks the same destination, version, source, candidate,
+inventory and verification receipt. Missing pre-push verification requires a
+fresh gate. Valid evidence avoids another live run. Changed identities block
+publication. After delivery, main may have advanced if it contains source.
+Only make release-finish archives a verified complete publication.
 
-Historical records remain untouched. An active record under an older release state
-directory, or an unsupported record format, blocks new publication: finish/recover
-it using its original tooling revision before using the new script.
-
-## Verification
-
-Go tooling tests exercise the common protocol against disposable bare repositories,
-including libraries with nested modules outside `adapters/`. Real module artifacts,
-installability and consumer composition are checked by Go integration tests.
-These checks never publish to the production remote. CI runs the same lint/unit/integration/e2e commands.
-
-## Local history
-
-Release never repairs divergent source history. If local main was squashed and
-origin/main still has the previous history, publication fails its fast-forward
-check. Reconcile that history separately; this script never force-pushes.
-
-The retired Python prepare/verify/publish commands are replaced by this protocol.
-Candidate artifact and downstream checks live in the Go tooling integration suite.
-They publish only to disposable fixture remotes, never the production origin.
+For failed preparation before any push attempt, make release-abandon checks
+the original remote main and absence of every planned tag, then moves the
+transaction to history. Restart on the corrected source. Unknown state,
+a changed remote, or an attempted send forbids abandonment.

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -11,7 +12,7 @@ import (
 func makeFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, path := range []string{"Makefile"} {
+	for _, path := range []string{"Makefile", "scripts/check.py", "scripts/testsource.go"} {
 		write(t, filepath.Join(root, path), read(t, filepath.Join(repoRoot(t), path)))
 	}
 	write(t, filepath.Join(root, "go.mod"), []byte("module example.invalid/root\n"))
@@ -69,63 +70,79 @@ func TestMakeLintRejectsFormattingDiff(t *testing.T) {
 	}
 }
 
-func TestFuzzSelectsIndividualGoTargets(t *testing.T) {
-	// Arrange: Go list output includes two fuzz targets, Unicode and tool diagnostics.
-	root := makeFixture(t)
-	tool := filepath.Join(root, "go")
-	log := filepath.Join(root, "calls")
-	write(t, tool, []byte(`#!/bin/sh
-case "$1" in
-list) echo example.invalid/fuzz ;;
-test) case " $* " in
-*' -list='*) printf 'FuzzOne\nFuzzТекст\nok example.invalid/fuzz\n' ;;
-*) printf '%s\n' "$*" >> "$CALLS" ;;
-esac ;;
-esac
+func TestFuzzCampaigns(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(map[bool]string{true: "stop", false: "complete"}[fail], func(t *testing.T) {
+			// Arrange. Let Go discover the real targets and intercept only the 30-second campaigns.
+			root := makeFixture(t)
+			write(t, filepath.Join(root, "fuzz_test.go"), []byte(`package fixture
+import "testing"
+func FuzzOne(f *testing.F) {}
+func FuzzТекст(f *testing.F) {}
 `))
-	if err := os.Chmod(tool, 0700); err != nil {
-		t.Fatal(err)
-	}
-	// Act: discover targets using the normal Go executable lookup.
-	command(
-		t,
-		root,
-		[]string{"PATH=" + root + string(os.PathListSeparator) + os.Getenv("PATH"), "CALLS=" + log},
-		"make",
-		"fuzz",
-	)
-	// Assert: one anchored target per invocation, no broad pattern or diagnostic line.
-	calls := string(read(t, log))
-	if strings.Count(calls, "-fuzz=") != 2 || !strings.Contains(calls, "-fuzz=^FuzzOne$") ||
-		!strings.Contains(calls, "-fuzz=^FuzzТекст$") || strings.Count(calls, "-fuzztime=30s") != 2 {
-		t.Fatalf("incorrect fuzz selection: %s", calls)
+			tool := filepath.Join(root, "go")
+			write(t, tool, []byte(`#!/bin/sh
+for arg do
+ case "$arg" in
+ -fuzz=*)
+ echo "$*" >> calls
+ test "$FAIL" != true || exit 7
+ name=${arg#-fuzz=^}
+ printf '{"Action":"pass","Package":"example.invalid/root","Test":"%s"}\n' "${name%?}"
+ exit 0 ;;
+ esac
+done
+exec "$REAL_GO" "$@"
+`))
+			if err := os.Chmod(tool, 0700); err != nil {
+				t.Fatal(err)
+			}
+			realGo, err := exec.LookPath("go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), "make", "fuzz")
+			cmd.Dir = root
+			cmd.Env = append(
+				os.Environ(),
+				"PATH="+root+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"REAL_GO="+realGo,
+				"FAIL="+strconv.FormatBool(fail),
+			)
+
+			// Act.
+			out, err := cmd.CombinedOutput()
+
+			// Assert.
+			if (err != nil) != fail {
+				t.Fatalf("campaign: %v %s", err, out)
+			}
+			calls := string(read(t, filepath.Join(root, "calls")))
+			count := 2
+			if fail {
+				count = 1
+			}
+			if strings.Count(calls, "-fuzz=") != count || !strings.Contains(calls, "-fuzz=^FuzzOne$") ||
+				strings.Contains(calls, "-fuzz=^FuzzТекст$") == fail || strings.Count(calls, "-fuzztime=30s") != count {
+				t.Fatal(calls)
+			}
+		})
 	}
 }
 
-func TestFuzzStopsAfterCampaignFailure(t *testing.T) {
-	// Arrange: listing succeeds; the first campaign fails before a second target.
-	root := makeFixture(t)
-	log := filepath.Join(root, "calls")
-	cmd := exec.CommandContext(t.Context(), "make", "fuzz")
-	cmd.Dir = root
-	cmd.Env = append(makeToolPath(t, root, `#!/bin/sh
-case "$1" in
-list) echo example.invalid/fuzz ;;
-test) case " $* " in
-*' -list='*) printf 'FuzzOne\nFuzzTwo\n' ;;
-*) printf '%s\n' "$*" >> "$CALLS"; exit 7 ;;
-esac ;;
-esac
-`), "CALLS="+log)
+func TestMakeOfflineChecks(t *testing.T) {
+	// Arrange.
+	cmd := exec.CommandContext(t.Context(), "python3", "scripts/test_checks.py", "-v")
+	cmd.Dir = repoRoot(t)
+	isolateProcess(cmd)
+
 	// Act.
-	out, err := cmd.CombinedOutput()
-	// Assert: the pipeline propagates failure and does not start another campaign.
-	if err == nil {
-		t.Fatalf("campaign failure swallowed: %s", out)
-	}
-	calls := string(read(t, log))
-	if strings.Count(calls, "-fuzz=") != 1 || !strings.Contains(calls, "-fuzz=^FuzzOne$") {
-		t.Fatalf("unexpected campaigns: %s", calls)
+	output, err := cmd.CombinedOutput()
+
+	// Assert.
+	t.Log(string(output))
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
