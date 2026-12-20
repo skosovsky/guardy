@@ -535,3 +535,50 @@ Run `go test -v ./...` inside each example module.
 Both examples remove two extra JSON parses per accepted fixture from the
 business rule. Shape checks, binding and encoding still run. See the
 [migration measurements](MIGRATION.md#moving-rules-off-json-strings).
+
+### Reconcile a report and verify a citation
+
+Run `go test -v -run 'ExamplePipeline_(requiredMetrics|exactCitation)|Test(RequiredMetrics|ExactCitation|CitationLimits)' .`
+from the root. The [examples](policy_facts_example_test.go) share a
+[test-only caller](testdata/facts/facts.go). These examples start with
+typed inputs. Enforce the wire schema, including required offsets, before
+binding. Keep the inputs frozen until serialization finishes.
+
+1. For a report, authorize and load the source, choose the mandatory metrics
+   and compute the expected integer amounts in application code. Supply the
+   ledger with `ScopeValue`. The typed rule compares both the payroll impact
+   (−2,000 kopecks) and profit delta (+3,000) against the appropriate ID,
+   row, data and formula revisions, period, department, unit and currency.
+   A missing amount (`METRIC_MISSING`) differs from measured zero. Any
+   mismatch (`METRIC_MISMATCH`) blocks the entire report. An unavailable
+   checker or missing reference is a system fault.
+2. For the answer, also supply the authorized document in scope. Require
+   its ID and revision and compare a nonblank quote byte for byte with
+   the specified UTF-8 range [start, end). A bad citation blocks delivery
+   even when both amounts match. Call `GuardDelivery` on the complete
+   answer and serialize only its allowed `Projection()` to the internal
+   JSON consumer. Discard on error.
+
+The [integration fixture](integration/report_integration_test.go) uses
+local retrieval and audit functions. Run `go test -tags=integration -v
+-run TestIntegrationVerifiedReport .` inside integration. One serialized
+request publishes once after clarification and a complete revision.
+Deduplication lasts only for that in-memory request. Production hosts own
+authorization, durable delivery, source preparation, formulas and rounding.
+
+On the [fixed synthetic cases](policy_facts_contract_test.go) the report
+missed 0/15 mutations and refused 0/2 valid controls. The answer missed
+0/11 citation mutations and refused 0/2 controls. It also rejected a wrong
+total with a valid quote. Four separate operational failures prevented
+delivery. The recipes share 39 physical lines of function definitions,
+including braces, across LedgerKey, complete, Identity.valid, deny,
+reconcile and Destination. The answer reuses the same report policy.
+There is only one independent use of each rule. Keep citation matching
+and mandatory-metric checks as examples. Neither warrants a new API yet.
+
+Exact text proves what was quoted. It cannot establish a conclusion.
+With the same exact quote “ФОТ 22000 коп.”, separate host labels mark
+“ФОТ снизился с 20000 до 22000 коп.” as false and “ФОТ составил 22000.”
+as missing the unit. Neither sentence is part of the checked projection.
+Automatic number extraction and inference scoring remain deferred pending
+representative labels, measured accuracy and repeated demand.
