@@ -88,7 +88,8 @@ func selectOffer(ctx context.Context, raw string, fresh func() offer, handle fun
 		return g.ErrBlocked
 	}
 	now := fresh()
-	if !now.authorized || (!checked.Value.More && now.current != checked.Value.SlotRef) {
+	if !now.authorized || strings.TrimSpace(now.current) == "" ||
+		(!checked.Value.More && now.current != checked.Value.SlotRef) {
 		return g.ErrBlocked
 	}
 	if err = ctx.Err(); err != nil {

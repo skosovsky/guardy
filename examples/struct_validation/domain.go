@@ -84,6 +84,17 @@ func queryFault(cause error) error {
 	}
 }
 
+func queryFailure(d g.Decision) error {
+	cause := g.ErrValidatorFailed
+	switch {
+	case d.IsTerminal():
+		cause = g.ErrBlocked
+	case d.IsRetryable():
+		cause = g.ErrRetryRequested
+	}
+	return &g.PolicyFailure{Decision: d, Cause: cause}
+}
+
 // The policy may inspect the value only during Run. Dispatch only the
 // immutable string already accepted by the final guard.
 func dispatchQuery(
@@ -99,7 +110,7 @@ func dispatchQuery(
 		return err
 	}
 	if bound.Decision.Disposition != g.DispositionNone {
-		return &g.PolicyFailure{Decision: bound.Decision}
+		return queryFailure(bound.Decision)
 	}
 	input := isolated(bound.Value)
 	checked, err := policy.Run(ctx, scope, input)
@@ -108,7 +119,7 @@ func dispatchQuery(
 	}
 	decision := checked.PolicyDecision()
 	if decision.Disposition != g.DispositionNone {
-		return &g.PolicyFailure{Decision: decision, Cause: g.ErrBlocked}
+		return queryFailure(decision)
 	}
 	data, err := json.Marshal(checked.Output)
 	if err != nil {

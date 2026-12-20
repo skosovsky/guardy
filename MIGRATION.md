@@ -526,7 +526,7 @@ Keep the independent wire budget. Run `go test -v ./...` in that module.
 
 Both invalid choices stay retryable. The method sets `POST_BIND_VIOLATION`
 where the string rule left the code empty. A valid choice still requires
-fresh host authorization and a current offer.
+fresh host authorization and a current offer, even for `more=true`.
 
 In [struct_validation](examples/struct_validation/domain_test.go), replace
 both string domain checks with one typed policy after successful
@@ -535,6 +535,9 @@ zero extra domain parses instead of two. The host passes the current scope
 to both steps. The typed pipeline checks its own requirements at Run time,
 after binding and final validation. An absent profile or cancellation is
 a system fault. A disallowed normalized key is a terminal denial.
+When converting a returned policy decision to an error, preserve its
+code and match the cause to the disposition. A correction must carry
+`ErrRetryRequested` so a nested binder can still request correction.
 Do not retain or mutate the policy input. Copy pointers, maps and slices
 before inspection and reject any change to the value or its encoded bytes.
 

@@ -211,3 +211,47 @@ func TestDomainRuleCost(t *testing.T) {
 	}
 	t.Logf("extra string parses=%d typed checks=%d calls=%d", parses, checks, calls)
 }
+
+func TestQueryDecisions(t *testing.T) {
+	t.Parallel()
+	args, err := queryArgs()
+	if err != nil {
+		t.Fatal("schema")
+	}
+	scope := g.NewScope(g.ScopeValue(profileKey(), profile{"allowed.test"}))
+	for _, tc := range []struct {
+		code   string
+		action g.Action
+		want   g.FailureDisposition
+		cause  error
+	}{
+		{"FIX_DOMAIN", g.ActionRetry, g.DispositionRetryableCorrection, g.ErrRetryRequested},
+		{"NO_DOMAIN", g.ActionBlock, g.DispositionTerminalDeny, g.ErrBlocked},
+		{"CHECK_FAILED", g.ActionPass, g.DispositionSystemFault, g.ErrValidatorFailed},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			t.Parallel()
+			rule := g.MustPolicyFuncWithScope([]g.ScopeRequirement{profileKey().Requirement()},
+				func(_ context.Context, q catalog.Query, _ g.ExecutionScope) (catalog.Query, *g.Report, error) {
+					return q, &g.Report{Action: tc.action, Disposition: tc.want, Code: tc.code}, nil
+				})
+			policy := g.MustNewPipeline(g.WithPolicyValidators(rule))
+			calls := 0
+
+			inner := dispatchQuery(t.Context(), scope, queryInput, args, policy, func(string) { calls++ })
+			outer := g.MustCompileArgs[string](g.MustNewPipeline[string](), g.WithArgsCodec(
+				func(string, *string) error { return inner }, func(v string) (string, error) { return v, nil }))
+			got, outerErr := outer.Validate(t.Context(), nil, `"ok"`)
+
+			pf, ok := errors.AsType[*g.PolicyFailure](inner)
+			if !ok || pf.Decision.Code != tc.code || pf.Decision.Disposition != tc.want ||
+				!errors.Is(inner, tc.cause) ||
+				calls != 0 {
+				t.Error("inner decision or cause")
+			}
+			if got.Decision.Disposition != tc.want || !errors.Is(outerErr, tc.cause) {
+				t.Errorf("nested disposition %v", got.Decision.Disposition)
+			}
+		})
+	}
+}
