@@ -5,6 +5,7 @@ package tooling_test
 import (
 	"encoding/json"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -160,7 +161,9 @@ func checkLocalSelection(t *testing.T, target, source string, env []string) {
 		name, dir, _ := strings.Cut(line, " ")
 		if isOwnModule(name) {
 			want := filepath.Join(source, strings.TrimPrefix(name, "github.com/skosovsky/guardy"))
-			if dir != want {
+			actual, actualErr := os.Stat(dir)
+			expected, expectedErr := os.Stat(want)
+			if actualErr != nil || expectedErr != nil || !os.SameFile(actual, expected) {
 				t.Fatalf("wrong local module %s: %s, want %s", name, dir, want)
 			}
 		}
