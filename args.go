@@ -302,9 +302,6 @@ func bindRejection[T any](payload GuardedArgs[T], rep *Report, cause error) (Gua
 		rep = FinishReport(&Report{Action: ActionBlock, Code: CodePolicyViolation}, ControlSpec{Action: ActionBlock})
 	}
 	rep.PayloadKind = decision.PayloadKind
-	if completed := CompletedReportFromError(cause); completed != nil {
-		rep.PayloadKind = AggregatePayloadKind([]Report{*completed, *rep})
-	}
 	payload.Reports = append(payload.Reports, *rep)
 	report := refreshGuardedArgsDecision(&payload)
 	if payload.Decision.IsRetryable() {

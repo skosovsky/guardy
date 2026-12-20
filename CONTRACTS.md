@@ -42,7 +42,12 @@ a live parent context, are system faults with their causes retained through erro
 A system fault from a nested Guardy check remains a fault even when a
 decoder or post-bind hook wraps it or joins it with a domain error. Preserve
 the causes and the most restrictive classification across all nested decisions,
-including denials and corrections. A nested denial stops binding. Parallel
+including denials and corrections. A nested denial stops binding. This includes a denial or fault explicitly
+attested by WithCompletedObservations. MissingScopeKeys and
+MissingScopeRequirements return nil for a typed nil scope error.
+Caller-built BlockError and RetryError preserve both their category and
+Failure.Cause. ValidatorFaultError also retains its direct Cause in the
+PolicyFailure projection. Parallel
 checks retain all independent failures even after sibling cancellation.
 A retry does not cancel the phase. A denial may stop cooperative siblings
 with context.Canceled, preserving classifications from completed checks.

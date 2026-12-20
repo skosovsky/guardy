@@ -156,7 +156,7 @@ func (e *ScopeIncompleteError) Unwrap() error {
 // MissingScopeKeys extracts missing scope keys from an error.
 func MissingScopeKeys(err error) []string {
 	var scopeErr *ScopeIncompleteError
-	if !errors.As(err, &scopeErr) || len(scopeErr.Missing) == 0 {
+	if !errors.As(err, &scopeErr) || scopeErr == nil || len(scopeErr.Missing) == 0 {
 		return nil
 	}
 	out := make([]string, len(scopeErr.Missing))
@@ -167,7 +167,7 @@ func MissingScopeKeys(err error) []string {
 // MissingScopeRequirements extracts missing typed scope requirements from an error.
 func MissingScopeRequirements(err error) []ScopeRequirement {
 	var scopeErr *ScopeIncompleteError
-	if !errors.As(err, &scopeErr) || len(scopeErr.MissingRequirements) == 0 {
+	if !errors.As(err, &scopeErr) || scopeErr == nil || len(scopeErr.MissingRequirements) == 0 {
 		return nil
 	}
 	out := make([]ScopeRequirement, len(scopeErr.MissingRequirements))

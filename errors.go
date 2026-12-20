@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/skosovsky/guardy/internal/errtree"
 )
@@ -45,7 +46,7 @@ func cancellationOnly(err error, stop *parallelStopError) bool {
 		// Panic is an independent failure even if its value unwraps to cancellation.
 		return false
 	case *ValidatorFaultError:
-		return cancellationOnly(fault.Failure.Cause, stop)
+		return cancellationOnly(fault.policyFailure().Cause, stop)
 	case *checkedCancellationError:
 		return fault.stop == stop && cancellationOnly(fault.cause, stop)
 	}
@@ -96,8 +97,14 @@ func (e *BlockError) Error() string {
 	return ErrBlocked.Error()
 }
 
-// Unwrap returns ErrBlocked so [errors.Is] matches *BlockError.
+// Is identifies a denial even when a caller supplied a custom cause.
+func (*BlockError) Is(target error) bool { return target == ErrBlocked }
+
+// Unwrap preserves the diagnostic cause or falls back to ErrBlocked.
 func (e *BlockError) Unwrap() error {
+	if e != nil && e.Failure.Cause != nil {
+		return e.Failure.Cause
+	}
 	return ErrBlocked
 }
 
@@ -170,7 +177,10 @@ func (e *ValidatorFaultError) Error() string {
 
 // Unwrap preserves both the fault category and its original typed cause.
 func (e *ValidatorFaultError) Unwrap() error {
-	return errors.Join(ErrValidatorFailed, e.Failure.Cause)
+	if e == nil {
+		return ErrValidatorFailed
+	}
+	return errors.Join(ErrValidatorFailed, e.policyFailure().Cause)
 }
 
 // As exposes the canonical policy failure contract.
@@ -178,7 +188,22 @@ func (e *ValidatorFaultError) As(target any) bool {
 	if e == nil {
 		return false
 	}
-	return asPolicyFailure(target, &e.Failure)
+	return asPolicyFailure(target, e.policyFailure())
+}
+
+// Constructors set both fields to the same cause. Hand-built faults can
+// populate either field or supply distinct errors. Never mutate a shared fault.
+func (e *ValidatorFaultError) policyFailure() *PolicyFailure {
+	direct := reflect.ValueOf(e.Cause)
+	if e.Cause == nil || (direct.Comparable() && direct.Equal(reflect.ValueOf(e.Failure.Cause))) {
+		return &e.Failure
+	}
+	failure := e.Failure
+	failure.Cause = e.Cause
+	if e.Failure.Cause != nil {
+		failure.Cause = errors.Join(e.Cause, e.Failure.Cause)
+	}
+	return &failure
 }
 
 // ReportSnapshot returns a validator report snapshot for telemetry.
@@ -250,6 +275,9 @@ func nestedDecision(err error) Decision {
 	}
 	if _, panicked := any(err).(*ValidatorPanicError); panicked {
 		result.Disposition = DispositionSystemFault
+	}
+	if evidence, ok := any(err).(*CompletedObservationsError); ok {
+		mergeNestedDecision(&result, DecisionFromReport(evidence.completed))
 	}
 	policy, found := any(err).(*PolicyFailure)
 	if !found {
