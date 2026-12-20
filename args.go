@@ -238,7 +238,7 @@ func (p *ArgsPipeline[T]) bind(ctx context.Context, raw string) (T, *Report, err
 		return value, nil, ctxErr
 	}
 	unmarshalErr := p.decode(raw, &value)
-	if ctxErr := callbackCancellation(ctx, unmarshalErr); ctxErr != nil {
+	if ctxErr := bindCallbackFault(ctx, unmarshalErr); ctxErr != nil {
 		return value, nil, ctxErr
 	}
 	if unmarshalErr != nil {
@@ -254,7 +254,7 @@ func (p *ArgsPipeline[T]) bind(ctx context.Context, raw string) (T, *Report, err
 		return value, nil, ctxErr
 	}
 	bindErr := invokePostBind(ctx, &value)
-	if ctxErr := callbackCancellation(ctx, bindErr); ctxErr != nil {
+	if ctxErr := bindCallbackFault(ctx, bindErr); ctxErr != nil {
 		return value, nil, ctxErr
 	}
 	if bindErr != nil {
@@ -286,4 +286,16 @@ func refreshGuardedArgsDecision[T any](args *GuardedArgs[T]) *Report {
 	decisionReport := policyDecisionReport(args.Reports, args.PayloadKind)
 	args.Decision = DecisionFromReport(decisionReport)
 	return decisionReport
+}
+
+// A callback can delegate to a second Guardy boundary. Its infrastructure
+// failures must not become a request to correct the input.
+func bindCallbackFault(ctx context.Context, err error) error {
+	if fault := callbackCancellation(ctx, err); fault != nil {
+		return fault
+	}
+	if err != nil && (errors.Is(err, ErrValidatorFailed) || nestedPolicyFault(err).IsSystemFault()) {
+		return err
+	}
+	return nil
 }

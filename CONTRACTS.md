@@ -39,7 +39,10 @@ Argument adapters check cancellation before and immediately after caller decode,
 post-bind, encode and schema callbacks, before interpreting their result or invoking
 the next stage. Cancellation/deadline errors, including wrapped callback errors with
 a live parent context, are system faults with their causes retained through errors.Is.
-Ordinary post-bind domain errors remain corrections. SemanticValidator and LLMJudge
+A system fault from a nested Guardy check remains a fault even when a
+decoder or post-bind hook wraps it or joins it with a domain error. Preserve
+the cause and the most restrictive nested classification. Ordinary post-bind
+domain errors remain corrections. SemanticValidator and LLMJudge
 also check context before/after their synchronous callback when called directly;
 Pipeline projects their errors into canonical faults. Cancellation is cooperative:
 these checks cannot terminate a callback or undo its side effects.

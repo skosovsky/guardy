@@ -222,6 +222,43 @@ func errorFromDecision(rep *Report) error {
 	)
 }
 
+// A join may contain a correction before an independent fault. Inspect each
+// branch, retaining only the disposition and payload kind for the outer report.
+func nestedPolicyFault(err error) Decision {
+	var result Decision
+	if err == nil {
+		return result
+	}
+	policy, found := any(err).(*PolicyFailure)
+	if !found {
+		if matcher, ok := any(err).(interface{ As(any) bool }); ok {
+			found = matcher.As(&policy)
+		}
+	}
+	if found && policy != nil && policy.Decision.IsSystemFault() {
+		result.Disposition = DispositionSystemFault
+		result.PayloadKind = policy.Decision.PayloadKind
+	}
+	switch e := err.(type) { //nolint:errorlint // Walk each branch individually.
+	case interface{ Unwrap() []error }:
+		for _, child := range e.Unwrap() {
+			mergeNestedFault(&result, nestedPolicyFault(child))
+		}
+	case interface{ Unwrap() error }:
+		mergeNestedFault(&result, nestedPolicyFault(e.Unwrap()))
+	}
+	return result
+}
+
+func mergeNestedFault(result *Decision, child Decision) {
+	if child.IsSystemFault() {
+		result.Disposition = DispositionSystemFault
+		if payloadKindPriority(child.PayloadKind) > payloadKindPriority(result.PayloadKind) {
+			result.PayloadKind = child.PayloadKind
+		}
+	}
+}
+
 func validatorFaultReport(cause error) Report {
 	reason := "validator failed"
 	if cause != nil {
@@ -232,6 +269,7 @@ func validatorFaultReport(cause error) Report {
 		Code:        CodeValidatorFailed,
 		Reason:      reason,
 		Disposition: DispositionSystemFault,
+		PayloadKind: nestedPolicyFault(cause).PayloadKind,
 	}
 }
 
