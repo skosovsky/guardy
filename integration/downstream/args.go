@@ -21,7 +21,7 @@ func MapArgsError(err error) *toolsy.ToolError {
 	if err == nil {
 		return nil
 	}
-	err, _ = errtree.Protect(err)
+	_, err = errtree.Protect(err)
 	code, retry, message := toolsy.CodeInternal, false, "argument validation failed"
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):

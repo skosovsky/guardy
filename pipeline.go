@@ -631,7 +631,7 @@ func validatePolicySafely[T any](
 		}
 	}()
 	out, rep, err = policy.Validate(ctx, input, scope)
-	err, _ = errtree.Protect(err)
+	_, err = errtree.Protect(err)
 	completed = true
 	return out, rep, err
 }

@@ -19,7 +19,7 @@ func (e *ValidatorPanicError) PanicValue() any { return e.value }
 // Unwrap retains an error-valued panic as its original typed cause.
 func (e *ValidatorPanicError) Unwrap() error {
 	cause, _ := e.value.(error)
-	safe, _ := errtree.Protect(cause)
+	_, safe := errtree.Protect(cause)
 	return safe
 }
 
@@ -41,7 +41,7 @@ func validateSafely[T any](ctx context.Context, v Validator[T], input T) (out T,
 		}
 	}()
 	out, rep, err = v.Validate(ctx, input)
-	err, _ = errtree.Protect(err)
+	_, err = errtree.Protect(err)
 	completed = true
 	return out, rep, err
 }

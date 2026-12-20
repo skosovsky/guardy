@@ -12,7 +12,7 @@ import (
 // before callers interpret a callback failure as a domain correction.
 // A wrapped cancellation from a child operation remains a fault even with a live parent.
 func callbackCancellation(ctx context.Context, callbackErr error) error {
-	callbackErr, invalid := errtree.Protect(callbackErr)
+	invalid, callbackErr := errtree.Protect(callbackErr)
 	if err := ctx.Err(); err != nil {
 		if callbackErr != nil {
 			return errors.Join(err, callbackErr)

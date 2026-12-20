@@ -70,11 +70,11 @@ func protect(err error) *protected {
 }
 
 // Protect replaces paths through nil error pointers and reports if any were found.
-func Protect(err error) (error, bool) {
+func Protect(err error) (bool, error) {
 	if safe := protect(err); safe != nil {
-		return safe, true
+		return true, safe
 	}
-	return err, false
+	return false, err
 }
 
 // Original returns the node itself for local type inspection, without walking its children.
