@@ -171,12 +171,13 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 	}
 	result, err := p.raw.Run(ctx, scope, raw)
 	payload.Reports = append([]Report(nil), result.Reports...)
-	payload.Decision = result.PolicyDecision()
+	rawReport := policyDecisionReport(result.Reports, result.OutputKind)
+	payload.Decision = DecisionFromReport(rawReport)
 	payload.PayloadKind = result.OutputKind
 	if err != nil {
 		return payload, err
 	}
-	if decErr := errorFromDecision(result.Decision()); decErr != nil {
+	if decErr := errorFromDecision(rawReport); decErr != nil {
 		return payload, decErr
 	}
 
@@ -204,7 +205,7 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 		payload.Reports = append(payload.Reports, checked.Reports...)
 		rep := refreshGuardedArgsDecision(&payload)
 		if checkErr != nil {
-			return argsFault(payload, checkErr)
+			return payload, validatorFaultErrorFromReport(rep, checkErr)
 		}
 		if decErr := errorFromDecision(rep); decErr != nil {
 			return payload, decErr
@@ -261,6 +262,7 @@ func (p *ArgsPipeline[T]) bind(ctx context.Context, raw string) (T, *Report, err
 func argsFault[T any](payload GuardedArgs[T], cause error) (GuardedArgs[T], error) {
 	var zero T
 	payload.Value, payload.SanitizedRaw = zero, ""
+	payload.Reports = appendCompletedObservations(payload.Reports, cause)
 	payload.Reports = append(payload.Reports, validatorFaultReport(cause))
 	rep := refreshGuardedArgsDecision(&payload)
 	return payload, validatorFaultErrorFromReport(rep, cause)

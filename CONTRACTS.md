@@ -280,7 +280,10 @@ and DispositionNone. The same approval is required before dispatch.
 Keep the boundary envelope, Raw, reports, and error causes inside trusted
 diagnostics. Preserve configuration and schema IDs when known, completed
 check classifications and the decision exposed by PolicyFailure. Use only
-safe public projections for errors.
+safe public projections for errors. The decision on the returned error
+carries the same aggregate payload kind as the boundary, including attested
+completed observations from a failing callback. A scope factory failure
+concurrent with cancellation retains both causes.
 
 CompileArgs and CompileJSONArgs each accept zero or one final guard.
 Omission permits ordinary binding. One WithArgsFinalGuard or

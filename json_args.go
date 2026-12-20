@@ -187,12 +187,13 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 	}
 	result, err := p.raw.Run(ctx, scope, raw)
 	args.Reports = append([]Report(nil), result.Reports...)
-	args.Decision = result.PolicyDecision()
+	rawReport := policyDecisionReport(result.Reports, result.OutputKind)
+	args.Decision = DecisionFromReport(rawReport)
 	args.PayloadKind = result.OutputKind
 	if err != nil {
 		return args, err
 	}
-	if decErr := errorFromDecision(result.Decision()); decErr != nil {
+	if decErr := errorFromDecision(rawReport); decErr != nil {
 		return args, decErr
 	}
 
@@ -231,7 +232,7 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 		args.Reports = append(args.Reports, checked.Reports...)
 		rep := refreshGuardedJSONArgsDecision(&args)
 		if finalErr != nil {
-			return jsonArgsFault(args, finalErr)
+			return args, validatorFaultErrorFromReport(rep, finalErr)
 		}
 		if e := errorFromDecision(rep); e != nil {
 			return args, e
@@ -263,6 +264,7 @@ func (p *JSONArgsPipeline) validateSchema(ctx context.Context, object map[string
 
 func jsonArgsFault(args GuardedJSONArgs, cause error) (GuardedJSONArgs, error) {
 	args.Object, args.SanitizedRaw = nil, ""
+	args.Reports = appendCompletedObservations(args.Reports, cause)
 	args.Reports = append(args.Reports, validatorFaultReport(cause))
 	rep := refreshGuardedJSONArgsDecision(&args)
 	return args, validatorFaultErrorFromReport(rep, cause)

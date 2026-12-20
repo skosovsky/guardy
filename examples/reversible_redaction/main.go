@@ -39,6 +39,9 @@ func main() {
 		panic(err)
 	}
 
+	if result.PolicyDecision().Disposition != guardy.DispositionNone {
+		return
+	}
 	redacted := result.Output
 	llmAnswer := "Approved summary: " + redacted
 	// Caller-owned facts/decision: a token never grants permission to disclose.

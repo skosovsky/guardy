@@ -21,10 +21,10 @@ func (f ScopeFactory) scope(ctx context.Context) (ExecutionScope, error) {
 		return NewScope(), nil
 	}
 	scope, err := f(ctx)
-	if err != nil {
-		return nil, validatorFaultError(err)
+	if cancelErr := callbackCancellation(ctx, err); cancelErr != nil {
+		return nil, validatorFaultError(cancelErr)
 	}
-	if err := ctx.Err(); err != nil {
+	if err != nil {
 		return nil, validatorFaultError(err)
 	}
 	return scope, nil

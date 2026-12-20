@@ -52,8 +52,14 @@ func TestArgumentFaultStages(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			t.Parallel()
 			// Arrange.
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
+			var cancel context.CancelFunc
+			fresh := func() context.Context {
+				ctx, stop := context.WithCancel(t.Context())
+				cancel = stop
+				t.Cleanup(stop)
+				return ctx
+			}
+			hits := 0
 			cause := errors.New("PRIVATE-MARKER")
 			var factory ScopeFactory
 			if stage == "factory" {
@@ -70,6 +76,7 @@ func TestArgumentFaultStages(t *testing.T) {
 				WithSequential(ValidatorFunc[string](func(_ context.Context, v string) (string, *Report, error) {
 					switch stage {
 					case "cancel":
+						hits++
 						cancel()
 						return v, nil, nil
 					case "edit":
@@ -97,13 +104,16 @@ func TestArgumentFaultStages(t *testing.T) {
 			case "edit", "raw-report", "final-report":
 				cause = ErrValidatorFailed
 			}
-			checkFaultWrappers(ctx, t, raw, final, factory, cause)
+			checkFaultWrappers(fresh, t, raw, final, factory, cause)
+			if stage == "cancel" && hits != 3 {
+				t.Fatalf("final calls = %d", hits)
+			}
 		})
 	}
 }
 
 func checkFaultWrappers(
-	ctx context.Context,
+	fresh func() context.Context,
 	t *testing.T,
 	raw, final *Pipeline[string],
 	factory ScopeFactory,
@@ -131,9 +141,9 @@ func checkFaultWrappers(
 		func(context.Context, GuardedJSONArgs) (int, error) { calls++; return 1, nil },
 	)
 	// Act.
-	x, a, ae := plain(ctx, faultInput)
-	y, b, be := wrapped(ctx, faultInput)
-	z, c, ce := object(ctx, faultInput)
+	x, a, ae := plain(fresh(), faultInput)
+	y, b, be := wrapped(fresh(), faultInput)
+	z, c, ce := object(fresh(), faultInput)
 	// Assert.
 	if calls != 0 || x != 0 || y != 0 || z != 0 {
 		t.Fatal("fault dispatched")
@@ -262,5 +272,79 @@ func TestArgumentFaultSchemaCancellation(t *testing.T) {
 	checkFaultProjection(t, result.Decision, err, context.Canceled)
 	if calls != 0 || result.Object != nil || result.SanitizedRaw != "" {
 		t.Fatal("canceled callback released arguments")
+	}
+}
+
+func TestArgumentRawClassification(t *testing.T) {
+	t.Parallel()
+	for _, disposition := range []FailureDisposition{DispositionTerminalDeny, DispositionRetryableCorrection, DispositionSystemFault} {
+		t.Run(disposition.String(), func(t *testing.T) {
+			t.Parallel()
+			// Arrange.
+			classify := ValidatorFunc[string](func(_ context.Context, v string) (string, *Report, error) {
+				return v, &Report{PayloadKind: PayloadTechnicalPayload}, nil
+			})
+			stop := ValidatorFunc[string](func(_ context.Context, v string) (string, *Report, error) {
+				if disposition == DispositionRetryableCorrection {
+					return v, &Report{Action: ActionRetry, Disposition: disposition}, nil
+				}
+				return v, &Report{Disposition: disposition}, nil
+			})
+			raw := MustNewPipeline(WithSequential(classify, stop))
+			typed := MustCompileArgs[faultArgs](raw)
+			dynamic := MustCompileJSONArgs(raw, nil)
+			// Act.
+			a, ae := typed.Validate(t.Context(), nil, faultInput)
+			b, be := dynamic.Validate(t.Context(), nil, faultInput)
+			// Assert.
+			for _, r := range []struct {
+				d   Decision
+				err error
+			}{{a.Decision, ae}, {b.Decision, be}} {
+				var pf *PolicyFailure
+				if !errors.As(r.err, &pf) || r.d.Disposition != disposition ||
+					r.d.PayloadKind != PayloadTechnicalPayload ||
+					r.d != pf.Decision {
+					t.Error("classification mismatch", r.d, pf)
+				}
+			}
+		})
+	}
+}
+
+func TestArgumentAttestedFailure(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cause := errors.New("PRIVATE-MARKER")
+	attested := WithCompletedObservations(cause, &Report{PayloadKind: PayloadTechnicalPayload})
+	factory := func(context.Context) (ExecutionScope, error) { cancel(); return nil, attested }
+	raw := MustNewPipeline[string]()
+	typed := MustCompileArgs(
+		raw,
+		WithArgsCodec(
+			func(s string, v *faultArgs) error { return json.Unmarshal([]byte(s), v) },
+			func(faultArgs) (string, error) { return "", attested },
+		),
+	)
+	dynamic := WrapGuardedJSONArgs(
+		MustCompileJSONArgs(raw, nil),
+		factory,
+		func(context.Context, GuardedJSONArgs) (int, error) { t.Fatal("dispatch"); return 0, nil },
+	)
+	// Act.
+	a, ae := typed.Validate(t.Context(), nil, faultInput)
+	_, b, be := dynamic(ctx, faultInput)
+	// Assert.
+	checkFaultProjection(t, a.Decision, ae, cause)
+	checkFaultProjection(t, b.Decision, be, cause)
+	if !errors.Is(be, context.Canceled) {
+		t.Error("lost cancellation")
+	}
+	if a.PayloadKind != PayloadTechnicalPayload || b.PayloadKind != PayloadTechnicalPayload ||
+		a.Decision.PayloadKind != a.PayloadKind ||
+		b.Decision.PayloadKind != b.PayloadKind {
+		t.Error("lost attested classification", a.PayloadKind, b.PayloadKind)
 	}
 }

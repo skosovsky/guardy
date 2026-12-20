@@ -51,8 +51,10 @@ func main() {
 	case decision.IsRetryable():
 		fmt.Fprintf(os.Stderr, "retry: %s\n", decision.RetryFeedback)
 		os.Exit(2)
-	default:
+	case decision.Disposition == guardy.DispositionNone:
 		fmt.Println("OK")
 		fmt.Println(result.Output)
+	default:
+		os.Exit(2)
 	}
 }

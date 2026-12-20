@@ -41,7 +41,9 @@ func runExample(writer io.Writer) {
 	decision := result.PolicyDecision()
 	fmt.Fprintln(writer, "--- policy scope mismatch ---")
 	fmt.Fprintln(writer, "Disposition:", decision.Disposition)
-	fmt.Fprintln(writer, "Output:", result.Output)
+	if decision.Disposition == guardy.DispositionNone {
+		fmt.Fprintln(writer, "Output:", result.Output)
+	}
 	// Continue to independent scenarios after this expected denial.
 
 	// Scenario 2: heuristic JSON shape detection reaches the user-channel boundary.
@@ -57,14 +59,18 @@ func runExample(writer io.Writer) {
 	}
 	outResult, err := outputPipeline.GuardOutput(context.Background(), nil, `{"tool":"search"}`)
 	if err != nil {
-		if _, expectedDeny := errors.AsType[*guardy.PolicyFailure](err); !expectedDeny {
+		if failure, ok := errors.AsType[*guardy.PolicyFailure](err); !ok || !failure.Decision.IsTerminal() {
 			panic(err)
 		}
 	}
 	fmt.Fprintln(writer, "--- user channel + classifier ---")
-	fmt.Fprintln(writer, "Action:", outResult.Decision.Action)
+
 	fmt.Fprintln(writer, "Disposition:", outResult.Decision.Disposition)
-	fmt.Fprintln(writer, "Output:", outResult.Value)
+	if err == nil && outResult.Decision.Disposition == guardy.DispositionNone {
+		if value, ok := outResult.DeliverableValue(); ok {
+			fmt.Fprintln(writer, "Output:", value)
+		}
+	}
 	fmt.Fprintln(writer, "PayloadKind:", outResult.Kind)
 
 	// Scenario 3: wordlist + PII + length from GuardSpec (README-style intent).
@@ -81,6 +87,9 @@ func runExample(writer io.Writer) {
 		panic(err)
 	}
 	fmt.Fprintln(writer, "--- wordlist + PII + length ---")
-	fmt.Fprintln(writer, "Action:", fastResult.PolicyDecision().Action)
-	fmt.Fprintln(writer, "Output:", fastResult.Output)
+	fastDecision := fastResult.PolicyDecision()
+	fmt.Fprintln(writer, "Disposition:", fastDecision.Disposition)
+	if fastDecision.Disposition == guardy.DispositionNone {
+		fmt.Fprintln(writer, "Output:", fastResult.Output)
+	}
 }

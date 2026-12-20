@@ -45,7 +45,11 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("decision:", result.PolicyDecision().Action)
+	decision := result.PolicyDecision()
+	fmt.Println("disposition:", decision.Disposition)
+	if decision.Disposition != guardy.DispositionNone {
+		return
+	}
 	for i, msg := range result.Output {
 		fmt.Printf("%d [%s] %s\n", i, msg.Role, msg.Content)
 	}
