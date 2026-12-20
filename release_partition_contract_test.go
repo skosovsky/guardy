@@ -8,23 +8,23 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/skosovsky/guardy/internal/partitions"
 )
 
 // Transport partitions intentionally do not compare ReceivedBytes or the pending
 // high-water mark: a failed large Write can accept more bytes than a small Write.
 func releasePartitions(value string) [][]string {
-	partitions := [][]string{{value}}
-	for split := 0; split <= len(value); split++ {
-		partitions = append(partitions, []string{value[:split], value[split:]})
+	// Only small fixed fixtures here need an indexed slice for reuse.
+	var cases [][]string
+	_, err := partitions.Visit(context.Background(), value, 4096, func(chunks []string) error {
+		cases = append(cases, chunks)
+		return nil
+	})
+	if err != nil {
+		panic(err)
 	}
-	for _, size := range []int{1, 3, 7} {
-		var chunks []string
-		for offset := 0; offset < len(value); offset += size {
-			chunks = append(chunks, value[offset:min(offset+size, len(value))])
-		}
-		partitions = append(partitions, chunks)
-	}
-	return partitions
+	return cases
 }
 
 func writePartition(ctx context.Context, stream *StreamProcessor, chunks []string) error {
