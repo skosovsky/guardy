@@ -28,6 +28,10 @@ github.com/pb33f/ordered-map/v2 v2.3.2 h1:wDyaZ2Pv9QLh64X4utCeD5Zoi9nIv2aW3lwv17
 github.com/pb33f/ordered-map/v2 v2.3.2/go.mod h1:1OhFrXu3OYw3kM+FXF+Ug3ugmmZ9LE8z0JfQMLvtV0w=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
+github.com/skosovsky/guardy v0.15.0 h1:wUfd9ieT8S/ndgYJR9um2I1qsJcB3kE8BRoHDS1hRJc=
+github.com/skosovsky/guardy v0.15.0/go.mod h1:5UN1WBZuqWTulYgpinBiSzyV2P22smHNcd7nyNx+NiA=
+github.com/skosovsky/guardy/ext/jsonschema v0.15.0 h1:ssPYoSe5Z/sE8HNEQPXiPPOJS2AwPljmCcUesN5AeTE=
+github.com/skosovsky/guardy/ext/jsonschema v0.15.0/go.mod h1:VXzNEqsEY9YdFidBHqyp8qp1BKO9eGzUEpDrwlFk7T8=
 github.com/skosovsky/prompty v0.17.3 h1:lFxNyGu51Uw21xBeQ4JRl+w8sKHqsD4H4Rmhr9O0R6k=
 github.com/skosovsky/prompty v0.17.3/go.mod h1:GbdgRLCWq9qDeOO5Y4DszLR4XeWTkOOnejVTFaC4a4k=
 github.com/skosovsky/toolsy v0.20.9 h1:UBG3NUm/JGuDI+6wcvAzkPGDNriGy7DM3TAjAPmXeCU=

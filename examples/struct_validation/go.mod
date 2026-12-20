@@ -3,8 +3,8 @@ module github.com/skosovsky/guardy/examples/struct_validation
 go 1.27.5
 
 require (
-	github.com/skosovsky/guardy v0.11.1
-	github.com/skosovsky/guardy/ext/jsonschema v0.11.1
+	github.com/skosovsky/guardy v0.15.0
+	github.com/skosovsky/guardy/ext/jsonschema v0.15.0
 )
 
 require (
@@ -17,9 +17,3 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
-
-replace github.com/skosovsky/guardy => ../..
-
-replace github.com/skosovsky/guardy/ext/jsonschema => ../../ext/jsonschema
-
-replace github.com/skosovsky/guardy/ext/jsonredact => ../../ext/jsonredact

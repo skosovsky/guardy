@@ -3,8 +3,8 @@ module github.com/skosovsky/guardy/integration/downstream
 go 1.27.5
 
 require (
-	github.com/skosovsky/guardy v0.13.0
-	github.com/skosovsky/guardy/ext/jsonschema v0.13.0
+	github.com/skosovsky/guardy v0.15.0
+	github.com/skosovsky/guardy/ext/jsonschema v0.15.0
 	github.com/skosovsky/prompty v0.17.3
 	github.com/skosovsky/toolsy v0.20.9
 )
@@ -27,7 +27,3 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
-
-replace github.com/skosovsky/guardy => ../..
-
-replace github.com/skosovsky/guardy/ext/jsonschema => ../../ext/jsonschema
