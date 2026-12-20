@@ -183,6 +183,10 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 
 	value, bindReport, bindErr := p.bind(ctx, result.Output)
 	if bindReport != nil {
+		// Retain attested classification without changing the correction decision.
+		if completed := CompletedReportFromError(bindErr); completed != nil {
+			bindReport.PayloadKind = AggregatePayloadKind([]Report{*completed, *bindReport})
+		}
 		payload.Reports = append(payload.Reports, *bindReport)
 		decisionReport := refreshGuardedArgsDecision(&payload)
 		return payload, retryErrorFromReport(decisionReport)

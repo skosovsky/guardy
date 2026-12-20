@@ -48,8 +48,10 @@ func ExampleMustNewPipeline() {
 		// handle block
 	case decision.IsRetryable():
 		_ = decision.RetryFeedback
-	default:
+	case decision.Disposition == guardy.DispositionNone:
 		_ = result.Output
+	default:
+		return
 	}
 	fmt.Println("configured")
 	// Output:

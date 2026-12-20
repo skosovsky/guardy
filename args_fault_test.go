@@ -353,3 +353,82 @@ func TestArgumentAttestedFailure(t *testing.T) {
 		t.Error("lost attested classification", a.PayloadKind, b.PayloadKind)
 	}
 }
+
+type faultBindProbe struct {
+	faultArgs
+	after func() error
+}
+
+func (p *faultBindProbe) ValidatePostBind(context.Context) error {
+	return p.after()
+}
+
+func TestArgumentBindEvidence(t *testing.T) {
+	t.Parallel()
+	for _, stage := range []string{"decode", "bind", "encode"} {
+		for _, mode := range []string{"cancel", "error"} {
+			t.Run(stage+"/"+mode, func(t *testing.T) {
+				t.Parallel()
+				testArgumentBindEvidence(t, stage, mode)
+			})
+		}
+	}
+}
+
+func testArgumentBindEvidence(t *testing.T, stage, mode string) {
+	t.Helper()
+	// Arrange.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cause := errors.New("PRIVATE-MARKER")
+	var trace string
+	step := func(name string) error {
+		trace += name
+		if name != stage {
+			return nil
+		}
+		if mode == "cancel" {
+			cancel()
+		}
+		return WithCompletedObservations(cause, &Report{PayloadKind: PayloadInternalControlSignal})
+	}
+	codec := WithArgsCodec(func(input string, v **faultBindProbe) error {
+		value := &faultBindProbe{after: func() error { return step("bind") }}
+		if err := json.Unmarshal([]byte(input), &value.faultArgs); err != nil {
+			return err
+		}
+		*v = value
+		return step("decode")
+	}, func(*faultBindProbe) (string, error) { return faultInput, step("encode") })
+	pipeline := MustCompileArgs(MustNewPipeline[string](), codec)
+	calls := 0
+	handler := WrapGuardedArgs(
+		pipeline,
+		nil,
+		func(context.Context, GuardedArgs[*faultBindProbe]) (int, error) { calls++; return 1, nil },
+	)
+	// Act.
+	out, result, err := handler(ctx, faultInput)
+	// Assert.
+	want := map[string]string{"decode": "decode", "bind": "decodebind", "encode": "decodebindencode"}
+	if trace != want[stage] || out != 0 || calls != 0 || result.Value != nil || result.SanitizedRaw != "" {
+		t.Fatalf("stage %s returned data or dispatched", trace)
+	}
+	var failure *PolicyFailure
+	if !errors.As(err, &failure) || result.Decision != failure.Decision ||
+		strings.Contains(err.Error()+failure.Error()+result.Decision.SafeMessage, "PRIVATE-MARKER") {
+		t.Fatal("public error mismatch")
+	}
+	if mode == "cancel" || stage == "encode" {
+		checkFaultProjection(t, result.Decision, err, cause)
+		if mode == "cancel" && !errors.Is(err, context.Canceled) {
+			t.Fatal("lost cancellation")
+		}
+	} else if !errors.Is(err, ErrRetryRequested) || !result.Decision.IsRetryable() {
+		t.Fatal("expected correction")
+	}
+	if result.PayloadKind != PayloadInternalControlSignal ||
+		result.Decision.PayloadKind != result.PayloadKind {
+		t.Error("lost completed classification")
+	}
+}

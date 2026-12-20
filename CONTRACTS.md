@@ -282,7 +282,8 @@ diagnostics. Preserve configuration and schema IDs when known, completed
 check classifications and the decision exposed by PolicyFailure. Use only
 safe public projections for errors. The decision on the returned error
 carries the same aggregate payload kind as the boundary, including attested
-completed observations from a failing callback. A scope factory failure
+completed observations from a failing callback. This includes recoverable
+decoder and post-bind failures. A scope factory failure
 concurrent with cancellation retains both causes.
 
 CompileArgs and CompileJSONArgs each accept zero or one final guard.
