@@ -342,6 +342,39 @@ New and known findings export only a category code. A detector error stops
 export. Keep diagnostic errors private. The application owns the catalog,
 updates and accuracy. The built-in PII matcher covers specific formats only.
 
+## Check release across transport partitions
+
+Call `guardytest.VisitPartitions(ctx, input, budget, visit)` with a fresh
+processor, policy state and writer inside each callback. Compare the terminal
+category, error class, sequence, released byte count and exact writer prefix
+against an explicit expectation. Check the returned error even if all visited
+cases passed. See the [consumer test and example](guardytest/partitions_test.go).
+
+| Input | Coverage |
+| --- | --- |
+| Empty | One invocation with one empty chunk |
+| 1–4,091 bytes | Whole, every byte cut including both edges, then widths 1, 3, 7. Full coverage costs n+5 visits including duplicates |
+| 4,092–65,536 bytes | Prefix only. Even the largest budget returns ErrIncompleteCoverage |
+| Over 65,536 bytes, nil callback or context, budget outside 1–4,096 | Error before any visit |
+
+A smaller budget stops at the specified count with ErrIncompleteCoverage.
+Each callback owns its slice and must cooperate with cancellation.
+A callback error stops traversal and takes precedence over cancellation.
+The count includes the failing invocation. A nil error covers this matrix
+only. Other partitions, including arbitrary multi-cut combinations, may differ.
+
+| Fixture | Expected outcome |
+| --- | --- |
+| UTF-8, CRLF, final tail and JSON escapes | Exact bytes and unit count |
+| Denied marker within a record | Units keep the approved prefix. Whole response releases nothing |
+| Lost delimiter, including after a prefix | Unit fault before writing the damaged record |
+| Deliberately wrong per-chunk matcher | Seven missed matches across eleven variants of a six-byte marker |
+
+Use sufficient input budgets. Received and peak pending bytes can differ on
+early termination. Rules on individual records cannot guarantee detection
+across records. Exclude ReleaseBestEffort from invariance claims.
+[Measurements](STREAM_MEASUREMENTS.md) compare equivalent workloads.
+
 ## Packages and optional installation
 
 | Import | Purpose |

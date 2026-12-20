@@ -168,3 +168,85 @@ unit. Unit/partial expanded output receives the unit byte budget before writer
 calls; whole-response expansion uses the overall output budget. Framing state
 and admission limits remain unchanged by T05. JSON validity and representation
 checks are processing work separate from incremental scanner visit counters.
+
+## 2026-12-21 paired runs against v0.14.3
+
+Apple M1 Max, darwin/arm64, Go 1.27.5, GOMAXPROCS=4, GOWORK=off.
+Tag dfe4b9d used x/sync v0.23.0 and candidate e45e2be used v0.25.0.
+The three benchmark files and stream_work_test.go matched byte for byte.
+We compiled test binaries once per revision and package. We alternated
+old/new and new/old for ten pairs at 150 ms per case, with allocation
+reporting. Compare each workload only with its counterpart. Benchstat
+(golang.org/x/perf 331cfee220ce) compares the two sample distributions
+without using pair identity. Local scheduling noise affects timings.
+
+Reproduce each side with the following filters, alternating the order
+across pairs. Append outputs by revision for `benchstat old.txt new.txt`.
+
+```sh
+export GOWORK=off GOMAXPROCS=4
+go test -c -o "$out/root.test" .
+go test -c -o "$out/bind.test" ./internal/jsondoc
+"$out/root.test" -test.run='^$' -test.bench='^BenchmarkStreamAdversarial$/^processor$/^(long-newline|many-short-units)$/^size-(1024|65536)$/^split-(1|17|1024|65536)$' -test.benchmem -test.benchtime=150ms
+"$out/root.test" -test.run='^$' -test.bench='^BenchmarkPipelineRunPolicies$' -test.benchmem -test.benchtime=150ms
+"$out/bind.test" -test.run='^$' -test.bench='^BenchmarkBindNumbers$' -test.benchmem -test.benchtime=150ms
+```
+
+Medians below use tag / candidate, with one value when equal.
+Stream labels give input bytes and chunk bytes. Copy counts bytes moved by
+the pending buffer. Scan counts byte visits by the scanner. Peak is the
+processor's pending high-water metric in bytes. Other labels give policy
+or number counts. Dashes indicate metrics outside those benchmarks.
+
+| Workload | ns/op | B/op | allocs/op | Copy B | Scan visits | Peak B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| long-newline/1024/1 | 32581 / 30546 | 4416 | 28 | 3071 | 1024 | 1024 |
+| long-newline/1024/17 | 9494 / 8786.5 | 4680 | 24 | 3119 | 1024 | 1025 |
+| long-newline/1024/1024 | 6559 / 6073 | 3392 | 18 | 2048 | 1024 | 1024 |
+| many-short-units/1024/1 | 764968.5 / 772126.5 | 397899 | 7173 | 2049 | 1024 | 2 |
+| many-short-units/1024/17 | 637980.5 / 825304.5 | 397963.5 / 397964.5 | 7173 | 2049 | 1024 | 34 |
+| many-short-units/1024/1024 | 603775.5 / 646468.5 | 398915.5 / 398916 | 7172 | 2048 | 1024 | 1024 |
+| long-newline/65536/1 | 2136449 / 1894500.5 | 197953 / 197953.5 | 34 | 196607 | 65536 | 65536 |
+| long-newline/65536/17 | 457294 / 390201.5 | 218954 | 30 | 200687 | 65536 | 65537 |
+| long-newline/65536/65536 | 307366 / 251930.5 | 132416 / 132417 | 18 | 131072 | 65536 | 65536 |
+| many-short-units/65536/1 | 57725512 / 54675560 | 25428889 / 25428833 | 458759 | 131073 | 65536 | 2 |
+| many-short-units/65536/17 | 48906156 / 41972365 | 25428946 / 25428960 | 458759 | 131073 | 65536 | 34 |
+| many-short-units/65536/65536 | 50119322 / 44475638 | 25494430 / 25494408 | 458758 | 131072 | 65536 | 65536 |
+| PipelineRunPolicies/0 | 54.015 / 51.19 | 32 | 2 | — | — | — |
+| PipelineRunPolicies/1 | 159.75 / 141.65 | 80 | 3 | — | — | — |
+| PipelineRunPolicies/8 | 451 / 473.45 | 80 | 3 | — | — | — |
+| PipelineRunPolicies/64 | 2989.5 / 3387.5 | 80 | 3 | — | — | — |
+| BindNumbers/16 | 1921 / 1981 | 904 | 13 | — | — | — |
+| BindNumbers/256 | 20116 / 20557 | 7193 | 21 | — | — | — |
+| BindNumbers/4096 | 337760 / 342511.5 | 171003 / 171006 | 32 | — | — | — |
+
+The first comparison flagged many-short-units/1024/17 at +29.36% time
+(p=0.002) and BindNumbers/4096 at +3 B/op (p=0.008) with unchanged
+allocation counts. These are individual comparisons across many metrics.
+We repeated both flagged cases for 20 fresh pairs at 600 ms each, starting
+with the candidate, reversing order each pair. Short units took 696.2 vs
+703.3 µs (p=0.602). BindNumbers/4096 bytes no longer differed significantly
+(p=0.772), with 32 allocations on each side. Neither signal reproduced.
+The work-bound tests and the policy allocation check passed on both trees.
+No stream optimization is justified by these results. At 64 KiB in one
+write both trees used 18 allocations for one record and 458,758 for 32,768
+records. A comparison across these different record counts measures the
+cost of per-record work. It cannot establish a version regression.
+
+### Bounded partition experiment
+
+The old local generator occupied 14 lines including its declaration and
+closing brace. In a consumer, replace it and the one-line loop header with a
+callback invocation and an error check. Counting the closure terminator and
+a three-line error check gives 5 lines instead of 15, saving 10 lines while
+keeping assertions unchanged. An internal package shares the generator with
+the root tests to avoid a circular import. Only small indexed fixtures collect
+their cases. The public visitor retains no earlier or future variants.
+
+A four-variant prefix used 112 B and four allocations at both 64 bytes and
+64 KiB (three runs). On the latter input the previous generator constructed
+65,541 variants. Cancellation after the first callback stopped at one.
+Nine short stream fixtures passed all 157 visits. The one deliberately
+incorrect transport filter missed seven of eleven cases, detecting the planted
+defect. This supports exposing VisitPartitions for tests. No application
+migration is required.
