@@ -77,3 +77,16 @@ func addressActions(
 	t.Logf("%s standard=%v host=%v", input, standard, action)
 	return standard, action
 }
+
+func TestAddressRuleASCIIWhitespace(t *testing.T) {
+	t.Parallel()
+	for _, space := range []string{` `, `\t`, `\n`, `\u000b`, `\f`, `\r`} {
+		for _, input := range []string{`"a` + space + `b@example.org"`, `"a@ex` + space + `ample.org"`} {
+			action, err := checkAddress(t.Context(), `{}`, input)
+
+			if err != nil || action != guardy.ActionRetry {
+				t.Errorf("%s action=%v err=%v", input, action, err)
+			}
+		}
+	}
+}

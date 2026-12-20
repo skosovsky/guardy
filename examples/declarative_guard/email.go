@@ -8,9 +8,9 @@ import (
 	"github.com/skosovsky/guardy/build"
 )
 
-// The application requires one @ with nonempty parts and no spaces.
+// The application requires one @ with nonempty parts and no ASCII whitespace.
 // This rule checks a product constraint, not mailbox existence or deliverability.
-const addressRule = `{"type":"string","pattern":"^[^@\\s]+@[^@\\s]+$"}`
+const addressRule = `{"type":"string","pattern":"^[^@\u0009-\u000d ]+@[^@\u0009-\u000d ]+$"}`
 
 func checkAddress(ctx context.Context, schema, input string) (guardy.Action, error) {
 	for _, document := range []string{schema, addressRule} {
