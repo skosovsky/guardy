@@ -1,3 +1,11 @@
+# Rebuild with Go 1.27.5 or later
+
+Upgrade the compiler in local builds, CI and container images before updating
+Guardy. Rebuild and redeploy each consuming application. Updating go.mod
+alone leaves the old standard library inside previously built binaries.
+Check the build with `GOTOOLCHAIN=local go version` and verify the resulting
+binary with `go version -m ./your-binary`.
+
 # JSON encoding in v0.15.0
 
 Fix invalid UTF-8 at the source. The standard decoder and binder now reject

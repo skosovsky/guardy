@@ -2,7 +2,7 @@
 
 Make uses Python 3.9+ to inventory Go tests, invoke tools and check their
 results. Discovery covers every go.mod except hidden and vendor trees.
-Commands use GOWORK=off. Install govulncheck v1.11.0 with the project Go
+Make and CI set GOWORK=off and GOTOOLCHAIN=local. Use Go 1.27.5 or later. Install govulncheck v1.11.0 with the project Go
 toolchain before running unit tests. The offline scanner fixture uses a
 synthetic vulnerability database.
 
@@ -40,8 +40,9 @@ source and candidate checks.
 ## Guardy modules and prerequisites
 
 Core and optional modules remain independent. Development replacements point to
-this repository; external toolsy/prompty dependencies stay pinned. go.work is an
-editor convenience and is not required by Make or CI.
+this repository; external toolsy/prompty dependencies stay pinned. go.work records the same modules and Go minimum as the manifests.
+The tooling inventory test compares it with Make discovery. Update the
+workspace when adding modules. Checks resolve each module independently.
 
 `integration` contains cross-module contracts (integration tag) and the complete
 document/API reference flow (e2e tag). `integration/downstream` tests real toolsy
@@ -64,7 +65,8 @@ peer Git revisions and Go dependencies. Missing prerequisites fail, never skip.
 The tests require no database server or Docker daemon.
 Docker can be used to reproduce Linux checks from macOS.
 
-CI pins Go 1.27.2 and golangci-lint 2.14.0, downloads dependencies and caches sums
+CI uses actions/checkout v7.0.1 and actions/setup-go v7.1.0. It pins Go
+1.27.5 and golangci-lint 2.16.0, downloads dependencies and caches sums
 for every discovered module, then runs lint/unit/integration/e2e sequentially on
 Linux and macOS. Make resolves tools from PATH and verifies the scanner version.
 All modules, including examples and tooling, participate in release discovery.

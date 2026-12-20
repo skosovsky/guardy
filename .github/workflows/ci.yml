@@ -9,9 +9,10 @@ permissions:
   contents: read
 env:
   GOWORK: 'off'
+  GOTOOLCHAIN: 'local'
   CGO_ENABLED: '1'
-  GO_VERSION: '1.27.2'
-  LINT_VERSION: '2.14.0'
+  GO_VERSION: '1.27.5'
+  LINT_VERSION: '2.16.0'
 jobs:
   check:
     strategy:
@@ -25,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: '**/go.sum'

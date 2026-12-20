@@ -1,6 +1,6 @@
 module github.com/skosovsky/guardy/examples/otel_integration
 
-go 1.27.1
+go 1.27.5
 
 require (
 	github.com/skosovsky/guardy v0.11.1
@@ -16,7 +16,7 @@ require (
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
-	golang.org/x/sync v0.23.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 )
 
 replace github.com/skosovsky/guardy => ../..

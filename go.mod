@@ -1,5 +1,5 @@
 module github.com/skosovsky/guardy
 
-go 1.27.1
+go 1.27.5
 
-require golang.org/x/sync v0.23.0
+require golang.org/x/sync v0.25.0

@@ -1,6 +1,6 @@
 # Releasing Guardy
 
-Use Bash, Git, GNU Make, Python 3.9+, Go, golangci-lint and govulncheck v1.11.0.
+Use Bash, Git, GNU Make, Python 3.9+, Go 1.27.5+, golangci-lint 2.16.0 and govulncheck v1.11.0.
 Install the scanner with the project toolchain using
 `go install golang.org/x/vuln/cmd/govulncheck@v1.11.0`.
 Run from a clean main checkout. Preserve unrelated work in a separate clone.

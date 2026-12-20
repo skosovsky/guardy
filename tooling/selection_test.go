@@ -41,7 +41,7 @@ func TestPublishedSelection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			data := []byte(
-				"module example.invalid/consumer\n\ngo 1.27.1\n\nrequire github.com/skosovsky/toolsy " + tc.peer + "\n" + tc.extra,
+				"module example.invalid/consumer\n\ngo 1.27.5\n\nrequire github.com/skosovsky/toolsy " + tc.peer + "\n" + tc.extra,
 			)
 			// Act.
 			err := validatePublishedSelection(data, map[string]string{"github.com/skosovsky/toolsy": "v0.18.0"})
@@ -50,5 +50,21 @@ func TestPublishedSelection(t *testing.T) {
 				t.Fatalf("selection: %v", err)
 			}
 		})
+	}
+}
+
+func TestPublishedVersionSubstitution(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	const path = "golang.org/x/sync"
+	const base = "module example.invalid/consumer\n\ngo 1.27.5\nrequire " + path + " v0.25.0 // indirect\n"
+	expected := map[string]string{path: "v0.25.0"}
+	// Act.
+	good := validatePublishedSelection([]byte(base), expected)
+	changed := validatePublishedSelection([]byte(base+"replace "+path+" v0.25.0 => "+path+" v0.23.0\n"), expected)
+	missing := validatePublishedSelection([]byte("module example.invalid/consumer\n"), expected)
+	// Assert.
+	if good != nil || changed == nil || missing == nil {
+		t.Fatal(good, changed, missing)
 	}
 }

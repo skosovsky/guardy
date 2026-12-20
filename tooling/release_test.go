@@ -28,13 +28,13 @@ func newReleaseFixture(t *testing.T) releaseFixture {
 		write(t, filepath.Join(repo, file), read(t, filepath.Join(repoRoot(t), file)))
 	}
 	write(t, filepath.Join(repo, "docs/releases/v0.9.0/NOTICE.md"), []byte("# v0.9.0\n"))
-	write(t, filepath.Join(repo, "go.mod"), []byte("module example.invalid/fixture\n\ngo 1.27.1\n"))
+	write(t, filepath.Join(repo, "go.mod"), []byte("module example.invalid/fixture\n\ngo 1.27.5\n"))
 	write(t, filepath.Join(repo, "fixture.go"), []byte("package fixture\n"))
 	write(
 		t,
 		filepath.Join(repo, "packages/test/go.mod"),
 		[]byte(
-			"module example.invalid/fixture/packages/test\n\ngo 1.27.1\n\nrequire example.invalid/fixture v0.0.0\n\nreplace example.invalid/fixture => ../..\n",
+			"module example.invalid/fixture/packages/test\n\ngo 1.27.5\n\nrequire example.invalid/fixture v0.0.0\n\nreplace example.invalid/fixture => ../..\n",
 		),
 	)
 	write(

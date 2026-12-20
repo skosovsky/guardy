@@ -7,7 +7,7 @@ Guardy validates, transforms and controls delivery of caller-owned values throug
 read-only checks. Bring your own Go types, facts and detectors. Core supplies no
 agent runtime, trained model, permissions store or retry scheduler.
 
-Requires Go 1.27.1+. Install core alone:
+Requires Go 1.27.5+. Install core alone:
 
 ```sh
 go get github.com/skosovsky/guardy
@@ -316,8 +316,8 @@ task success, latency and faults separately. There is no live-provider safety cl
 
 ## Development, measurements and release
 
-Use golangci-lint 2.14.0; CI pins Go 1.27.2. Make discovers every module with
-`GOWORK=off`. Run `make lint`, `make test`, `make test-integration` and
+Use golangci-lint 2.16.0 and govulncheck v1.11.0. CI pins Go 1.27.5.
+Make discovers every module and sets `GOWORK=off` and `GOTOOLCHAIN=local`. Run `make lint`, `make test`, `make test-integration` and
 `make test-e2e` sequentially. Unit tests include release protocol fixtures; tagged
 profiles cover actual boundary composition and isolated artifact consumers.
 See [verification](docs/verification.md) for prerequisites and test selection.

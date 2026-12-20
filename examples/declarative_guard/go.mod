@@ -1,6 +1,6 @@
 module github.com/skosovsky/guardy/examples/declarative_guard
 
-go 1.27.1
+go 1.27.5
 
 require (
 	github.com/skosovsky/guardy v0.11.1
@@ -15,8 +15,8 @@ require (
 	github.com/pb33f/ordered-map/v2 v2.3.2 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect
 	github.com/skosovsky/guardy/ext/jsonschema v0.11.1 // indirect
-	golang.org/x/sync v0.23.0 // indirect
-	golang.org/x/text v0.14.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )
 
 replace (

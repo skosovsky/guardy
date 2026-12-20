@@ -18,7 +18,7 @@ class CheckTest(unittest.TestCase):
         (self.root / "scripts").mkdir()
         for file in ("Makefile", "scripts/check.py", "scripts/testsource.go"):
             shutil.copy(file, self.root / file)
-        self.write("go.mod", "module example.invalid/check\n\ngo 1.27.1\n")
+        self.write("go.mod", "module example.invalid/check\n\ngo 1.27.5\n")
         self.write("main.go", 'package main\n\nimport "fmt"\n\nfunc main() { fmt.Println("fixture") }\n')
 
     def write(self, file, content):
@@ -41,7 +41,7 @@ class CheckTest(unittest.TestCase):
             os.chdir(cwd)
 
     def test_escaped_module(self):
-        self.write("Widget/go.mod", "module example.invalid/fixture/Widget\n\ngo 1.27.1\n")
+        self.write("Widget/go.mod", "module example.invalid/fixture/Widget\n\ngo 1.27.5\n")
         self.write("Widget/api.go", "package widget\n")
         archive = runpy.run_path("scripts/release_graph.py")["archive"]
         cwd = Path.cwd()
@@ -57,7 +57,7 @@ class CheckTest(unittest.TestCase):
                        cwd=self.root, env=env, check=True)
 
     def test_unsafe_license(self):
-        self.write("widget/go.mod", "module example.invalid/widget\n\ngo 1.27.1\n")
+        self.write("widget/go.mod", "module example.invalid/widget\n\ngo 1.27.5\n")
         with tempfile.TemporaryDirectory() as outside:
             target = Path(outside) / "private"
             target.write_text("synthetic")
@@ -67,7 +67,7 @@ class CheckTest(unittest.TestCase):
         self.assertFalse((self.root / "proxy").exists())
 
     def test_module_files(self):
-        self.write("widget/go.mod", "module example.invalid/widget\n\ngo 1.27.1\n")
+        self.write("widget/go.mod", "module example.invalid/widget\n\ngo 1.27.5\n")
         self.write("LICENSE", "fixture")
         included = {"vendor/README.md", "pkg/vendor/vendor.go", "pkg/.hg_archival.txt"}
         for name in included | {"vendor/modules.txt", "vendor/lib/x", ".hg_archival.txt", "sub/GO.MOD", "sub/file"}:
@@ -86,7 +86,7 @@ class CheckTest(unittest.TestCase):
                 self.assertIn("TestMissing", result.stdout)
 
     def test_partial_inventory(self):
-        self.write("nested/go.mod", "module example.invalid/nested\n\ngo 1.27.1\n")
+        self.write("nested/go.mod", "module example.invalid/nested\n\ngo 1.27.5\n")
         path = str(self.root) + os.pathsep + os.environ["PATH"]
         for status, message in [(1, "module discovery failed"), (0, "module inventory changed")]:
             self.write("find", f"#!/bin/sh\necho ./go.mod\nexit {status}\n")
@@ -98,7 +98,7 @@ class CheckTest(unittest.TestCase):
                     self.assertIn(message, result.stdout)
 
     def test_truncated_inventory(self):
-        self.write("nestedFAILED/go.mod", "module example.invalid/nested\n\ngo 1.27.1\n")
+        self.write("nestedFAILED/go.mod", "module example.invalid/nested\n\ngo 1.27.5\n")
         self.write("nestedFAILED/pkg.go", "package nested\n")
         self.write("find", "#!/bin/sh\nprintf './go.mod\\n./nested'\nexit 1\n")
         (self.root / "find").chmod(0o700)
