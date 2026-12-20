@@ -102,6 +102,8 @@ func TestIntegrationTypedNilScopeFailure(t *testing.T) {
 			err      error
 			deadline bool
 		}{
+			{"retry", &g.PolicyFailure{Decision: g.Decision{Action: g.ActionRetry, Disposition: g.DispositionRetryableCorrection}, Cause: failure}, false},
+			{"deny", &g.PolicyFailure{Decision: g.Decision{Action: g.ActionBlock, Disposition: g.DispositionTerminalDeny}, Cause: failure}, false},
 			{"direct", failure, false}, {"wrapped", fmt.Errorf("marker %w", failure), false},
 			{"cancel", errors.Join(failure, context.Canceled), false},
 			{"deadline", errors.Join(failure, context.DeadlineExceeded), true},
@@ -166,6 +168,15 @@ func verifyNilFailure[T any](t *testing.T, binder toolsy.ArgsBinder[T], failure,
 
 	_, joined := original.(interface{ Unwrap() []error })
 	cancelled := joined && !deadline
+	// errors.As matches the outer policy first when both nodes have that type.
+	if policy, ok := any(original).(*g.PolicyFailure); ok && policy != nil {
+		if _, sameType := any(failure).(*g.PolicyFailure); sameType {
+			if got, found := errors.AsType[*g.PolicyFailure](mapped.Err); !found || got != policy {
+				t.Fatal("lost enclosing policy")
+			}
+			return
+		}
+	}
 	target := reflect.New(reflect.TypeOf(failure))
 	if !errors.As(mapped.Err, target.Interface()) || !target.Elem().IsNil() ||
 		errors.Is(err, context.Canceled) != cancelled {

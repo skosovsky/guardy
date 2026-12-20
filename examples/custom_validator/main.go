@@ -79,15 +79,17 @@ func main() {
 
 	for _, text := range []string{"Hello world", "This has badword in it"} {
 		result, err := pipeline.Run(ctx, nil, text)
-		if err != nil {
-			fmt.Println("Error:", err)
-			continue
-		}
-		decision := result.PolicyDecision()
-		if decision.IsTerminal() {
-			fmt.Printf("Blocked: %q -> %s\n", text, decision.Validator)
-		} else {
-			fmt.Printf("Pass: %q\n", text)
-		}
+		fmt.Println(moderationMessage(result, err))
 	}
+}
+
+func moderationMessage(result guardy.RunResult[string], err error) string {
+	if err != nil {
+		return "Moderation failed"
+	}
+	decision := result.PolicyDecision()
+	if decision.Disposition != guardy.DispositionNone {
+		return "Withheld by moderation"
+	}
+	return fmt.Sprintf("Pass: %q", result.Output)
 }

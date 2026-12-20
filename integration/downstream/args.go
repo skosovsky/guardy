@@ -21,14 +21,14 @@ func MapArgsError(err error) *toolsy.ToolError {
 	if err == nil {
 		return nil
 	}
-	_, err = errtree.Protect(err)
+	invalid, err := errtree.Protect(err)
 	code, retry, message := toolsy.CodeInternal, false, "argument validation failed"
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		code, message = toolsy.CodeTimeout, "argument validation timed out"
 	case errors.Is(err, context.Canceled):
 		message = "argument validation canceled"
-	default:
+	case !invalid:
 		switch argsDisposition(err) {
 		case guardy.DispositionTerminalDeny:
 			code, message = toolsy.CodePolicyDenied, "arguments denied"

@@ -47,6 +47,8 @@ func protect(err error) *protected {
 		return &protected{original: err, children: nil}
 	}
 	switch e := err.(type) { //nolint:errorlint // Inspect one node at a time without traversing nil receivers.
+	case *protected:
+		return e
 	case interface{ Unwrap() error }:
 		if child := protect(e.Unwrap()); child != nil {
 			return &protected{original: err, children: []error{child}}

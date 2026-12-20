@@ -22,9 +22,16 @@ func checkAddress(ctx context.Context, schema, input string) (guardy.Action, err
 		if err != nil {
 			return guardy.ActionRetry, fmt.Errorf("check address: %w", err)
 		}
-		if action := result.Decision().Action; action != guardy.ActionPass {
-			return action, nil
+		decision := result.PolicyDecision()
+		switch {
+		case decision.IsRetryable():
+			return guardy.ActionRetry, nil
+		case decision.IsTerminal():
+			return guardy.ActionBlock, nil
+		case decision.Disposition != guardy.DispositionNone:
+			return guardy.ActionBlock, guardy.ErrValidatorFailed
 		}
+		input = result.Output
 	}
 	return guardy.ActionPass, nil
 }

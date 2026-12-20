@@ -367,7 +367,7 @@ func (p *faultBindProbe) ValidatePostBind(context.Context) error {
 func TestArgumentBindEvidence(t *testing.T) {
 	t.Parallel()
 	for _, stage := range []string{"decode", "bind", "encode"} {
-		for _, mode := range []string{"cancel", "error", "typed-nil"} {
+		for _, mode := range []string{"cancel", "error", "typed-nil", "nested-nil"} {
 			t.Run(stage+"/"+mode, func(t *testing.T) {
 				t.Parallel()
 				testArgumentBindEvidence(t, stage, mode)
@@ -381,10 +381,7 @@ func testArgumentBindEvidence(t *testing.T, stage, mode string) {
 	// Arrange.
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	cause := errors.New("PRIVATE-MARKER")
-	if mode == "typed-nil" {
-		cause = (*ValidatorPanicError)(nil)
-	}
+	cause, failure := bindEvidenceCause(ctx, mode)
 	var trace string
 	step := func(name string) error {
 		trace += name
@@ -394,7 +391,7 @@ func testArgumentBindEvidence(t *testing.T, stage, mode string) {
 		if mode == "cancel" {
 			cancel()
 		}
-		return WithCompletedObservations(cause, &Report{PayloadKind: PayloadInternalControlSignal})
+		return WithCompletedObservations(failure, &Report{PayloadKind: PayloadInternalControlSignal})
 	}
 	codec := WithArgsCodec(func(input string, v **faultBindProbe) error {
 		value := &faultBindProbe{after: func() error { return step("bind") }}
@@ -423,7 +420,7 @@ func testArgumentBindEvidence(t *testing.T, stage, mode string) {
 		strings.Contains(err.Error()+failure.Error()+result.Decision.SafeMessage, "PRIVATE-MARKER") {
 		t.Fatal("public error mismatch")
 	}
-	if mode == "cancel" || mode == "typed-nil" || stage == "encode" {
+	if mode == "cancel" || mode == "typed-nil" || mode == "nested-nil" || stage == "encode" {
 		checkFaultProjection(t, result.Decision, err, cause)
 		if mode == "cancel" && !errors.Is(err, context.Canceled) {
 			t.Fatal("lost cancellation")
@@ -435,4 +432,20 @@ func testArgumentBindEvidence(t *testing.T, stage, mode string) {
 		result.Decision.PayloadKind != result.PayloadKind {
 		t.Error("lost completed classification")
 	}
+}
+
+func bindEvidenceCause(ctx context.Context, mode string) (error, error) {
+	if mode != "typed-nil" && mode != "nested-nil" {
+		cause := errors.New("PRIVATE-MARKER")
+		return cause, cause
+	}
+	var cause error = (*ValidatorPanicError)(nil)
+	if mode == "typed-nil" {
+		return cause, cause
+	}
+	raw := MustNewPipeline(WithSequential(ValidatorFunc[string](func(context.Context, string) (string, *Report, error) {
+		return "", nil, cause
+	})))
+	_, failure := raw.Run(ctx, NewScope(), faultInput)
+	return cause, failure
 }
