@@ -5,6 +5,8 @@ package downstream_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/skosovsky/toolsy"
@@ -91,18 +93,51 @@ func verifyRejected[T any](t *testing.T, binder toolsy.ArgsBinder[T], schema map
 
 func TestIntegrationTypedNilScopeFailure(t *testing.T) {
 	t.Parallel()
-	var failure *g.PolicyFailure
-	binder, err := d.NewArgsBinder[sampleArgs](g.MustNewPipeline[string](), g.MustNewPipeline[string](),
-		func(context.Context) (g.ExecutionScope, error) { return nil, failure })
-	if err != nil {
-		t.Fatal(err)
+	for _, failure := range []error{
+		(*g.PolicyFailure)(nil), (*g.ValidatorFaultError)(nil), (*g.ConfigurationError)(nil),
+		(*g.ValidatorPanicError)(nil), (*g.ReleaseError)(nil), (*toolsy.ToolError)(nil),
+	} {
+		for _, tc := range []struct {
+			name     string
+			err      error
+			deadline bool
+		}{
+			{"direct", failure, false}, {"wrapped", fmt.Errorf("marker %w", failure), false},
+			{"cancel", errors.Join(failure, context.Canceled), false},
+			{"deadline", errors.Join(failure, context.DeadlineExceeded), true},
+		} {
+			t.Run(fmt.Sprintf("%T/%s", failure, tc.name), func(t *testing.T) {
+				t.Parallel()
+				scope := func(context.Context) (g.ExecutionScope, error) { return nil, tc.err }
+				raw, final := g.MustNewPipeline[string](), g.MustNewPipeline[string]()
+				typed, err := d.NewArgsBinder[sampleArgs](raw, final, scope)
+				if err != nil {
+					t.Fatal(err)
+				}
+				dynamic, err := d.NewJSONArgsBinder(raw, final, scope, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				verifyNilFailure(t, typed, failure, tc.err, tc.deadline)
+				verifyNilFailure(t, dynamic, failure, tc.err, tc.deadline)
+			})
+		}
 	}
-	tool := newTool(t, binder, func(toolsy.ValidatedArgs[sampleArgs]) (toolsy.ToolResult[string, string], error) {
+}
+
+func verifyNilFailure[T any](t *testing.T, binder toolsy.ArgsBinder[T], failure, original error, deadline bool) {
+	t.Helper()
+	code := toolsy.CodeInternal
+	if deadline {
+		code = toolsy.CodeTimeout
+	}
+	tool := newTool(t, binder, func(toolsy.ValidatedArgs[T]) (toolsy.ToolResult[string, string], error) {
 		t.Fatal("unexpected call")
 		return toolsy.NewToolResult[string, string](""), nil
 	}, nil)
 
-	err = tool.Execute(
+	err := tool.Execute(
 		t.Context(),
 		nil,
 		toolsy.ToolInput{ArgsJSON: []byte(`{"value":"ok"}`)},
@@ -110,7 +145,16 @@ func TestIntegrationTypedNilScopeFailure(t *testing.T) {
 	)
 
 	mapped, ok := toolsy.AsToolError(err)
-	if !ok || mapped.Code != toolsy.CodeInternal || mapped.Retryable || !errors.Is(err, failure) {
+	if !ok || mapped.Code != code || mapped.Retryable || !errors.Is(err, failure) || !errors.Is(err, original) ||
+		errors.Is(err, context.DeadlineExceeded) != deadline {
 		t.Fatalf("got %v", err)
+	}
+
+	_, joined := original.(interface{ Unwrap() []error })
+	cancelled := joined && !deadline
+	target := reflect.New(reflect.TypeOf(failure))
+	if !errors.As(mapped.Err, target.Interface()) || !target.Elem().IsNil() ||
+		errors.Is(err, context.Canceled) != cancelled {
+		t.Fatal("incorrect cause")
 	}
 }

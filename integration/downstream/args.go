@@ -12,11 +12,16 @@ import (
 )
 
 // MapArgsError maps only pre-handler failures. Public copy is static and bounded
-// to 128 bytes regardless of diagnostic length; Err retains the original chain.
+// to 128 bytes regardless of diagnostic length; Err retains the original chain for valid errors.
+// Typed nil pointers remain discoverable by type and identity without invoking
+// their methods. Wrappers on those paths retain identity, type and child errors.
 // Post-handler failures must retain their noncorrectable result-contract wrapper.
 func MapArgsError(err error) *toolsy.ToolError {
 	if err == nil {
 		return nil
+	}
+	if safe := safeArgsCause(err); safe != nil {
+		err = safe
 	}
 	code, retry, message := toolsy.CodeInternal, false, "argument validation failed"
 	var failure *guardy.PolicyFailure
