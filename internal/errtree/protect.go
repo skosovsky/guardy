@@ -1,19 +1,20 @@
-package downstream
+// Package errtree protects callback error chains containing nil pointers.
+package errtree
 
 import "reflect"
 
-// A scope factory can return a nil error pointer hidden in an interface.
+// A callback can return a nil error pointer hidden in an interface.
 // [errors.Is] and [errors.As] would call its methods, including Unwrap. Replace
 // only that path, preserving the identity and type of each affected node.
-type argsCauseError struct {
+type protected struct {
 	original error
 	children []error
 }
 
-func (c *argsCauseError) Error() string   { return "argument validation failed" }
-func (c *argsCauseError) Unwrap() []error { return c.children }
+func (c *protected) Error() string   { return "callback failed" }
+func (c *protected) Unwrap() []error { return c.children }
 
-func (c *argsCauseError) Is(target error) bool {
+func (c *protected) Is(target error) bool {
 	if reflect.ValueOf(c.original).Comparable() && c.original == target {
 		return true
 	}
@@ -25,7 +26,7 @@ func (c *argsCauseError) Is(target error) bool {
 	return false
 }
 
-func (c *argsCauseError) As(target any) bool {
+func (c *protected) As(target any) bool {
 	dst := reflect.ValueOf(target).Elem()
 	src := reflect.ValueOf(c.original)
 	if src.Type().AssignableTo(dst.Type()) {
@@ -40,21 +41,21 @@ func (c *argsCauseError) As(target any) bool {
 	return false
 }
 
-func safeArgsCause(err error) *argsCauseError {
+func protect(err error) *protected {
 	v := reflect.ValueOf(err)
 	if v.Kind() == reflect.Pointer && v.IsNil() {
-		return &argsCauseError{original: err, children: nil}
+		return &protected{original: err, children: nil}
 	}
 	switch e := err.(type) { //nolint:errorlint // Inspect one node at a time without traversing nil receivers.
 	case interface{ Unwrap() error }:
-		if child := safeArgsCause(e.Unwrap()); child != nil {
-			return &argsCauseError{original: err, children: []error{child}}
+		if child := protect(e.Unwrap()); child != nil {
+			return &protected{original: err, children: []error{child}}
 		}
 	case interface{ Unwrap() []error }:
 		children := e.Unwrap()
 		var copyOfChildren []error
 		for i, child := range children {
-			if safe := safeArgsCause(child); safe != nil {
+			if safe := protect(child); safe != nil {
 				if copyOfChildren == nil {
 					copyOfChildren = append([]error(nil), children...)
 				}
@@ -62,8 +63,24 @@ func safeArgsCause(err error) *argsCauseError {
 			}
 		}
 		if copyOfChildren != nil {
-			return &argsCauseError{original: err, children: copyOfChildren}
+			return &protected{original: err, children: copyOfChildren}
 		}
 	}
 	return nil
+}
+
+// Protect replaces paths through nil error pointers and reports if any were found.
+func Protect(err error) (error, bool) {
+	if safe := protect(err); safe != nil {
+		return safe, true
+	}
+	return err, false
+}
+
+// Original returns the node itself for local type inspection, without walking its children.
+func Original(err error) error {
+	if node, ok := any(err).(*protected); ok {
+		return node.original
+	}
+	return err
 }

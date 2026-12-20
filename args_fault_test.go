@@ -367,7 +367,7 @@ func (p *faultBindProbe) ValidatePostBind(context.Context) error {
 func TestArgumentBindEvidence(t *testing.T) {
 	t.Parallel()
 	for _, stage := range []string{"decode", "bind", "encode"} {
-		for _, mode := range []string{"cancel", "error"} {
+		for _, mode := range []string{"cancel", "error", "typed-nil"} {
 			t.Run(stage+"/"+mode, func(t *testing.T) {
 				t.Parallel()
 				testArgumentBindEvidence(t, stage, mode)
@@ -382,6 +382,9 @@ func testArgumentBindEvidence(t *testing.T, stage, mode string) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	cause := errors.New("PRIVATE-MARKER")
+	if mode == "typed-nil" {
+		cause = (*ValidatorPanicError)(nil)
+	}
 	var trace string
 	step := func(name string) error {
 		trace += name
@@ -420,7 +423,7 @@ func testArgumentBindEvidence(t *testing.T, stage, mode string) {
 		strings.Contains(err.Error()+failure.Error()+result.Decision.SafeMessage, "PRIVATE-MARKER") {
 		t.Fatal("public error mismatch")
 	}
-	if mode == "cancel" || stage == "encode" {
+	if mode == "cancel" || mode == "typed-nil" || stage == "encode" {
 		checkFaultProjection(t, result.Decision, err, cause)
 		if mode == "cancel" && !errors.Is(err, context.Canceled) {
 			t.Fatal("lost cancellation")

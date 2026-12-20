@@ -1,5 +1,7 @@
 package guardy
 
+import "github.com/skosovsky/guardy/internal/errtree"
+
 // CompletedObservationsError carries explicitly attested observations completed
 // before a processing error. The failed callback's report/output are not evidence.
 // Fields are private; construction and projections snapshot reports without MutatedText.
@@ -62,12 +64,18 @@ func CompletedReportFromError(cause error) *Report {
 }
 
 func collectCompletedReports(cause error, reports *[]*Report) {
-	//nolint:errorlint // Inspect this node only; errors.As would skip sibling joined branches.
-	switch current := cause.(type) {
-	case *CompletedObservationsError:
+	original := errtree.Original(cause)
+	if nilImplementation(original) {
+		return
+	}
+	if current, ok := any(original).(*CompletedObservationsError); ok {
 		if rep := current.CompletedReport(); rep != nil {
 			*reports = append(*reports, rep)
 		}
+		return
+	}
+	//nolint:errorlint // Inspect this node only; errors.As would skip sibling joined branches.
+	switch current := cause.(type) {
 	case interface{ Unwrap() []error }:
 		for _, child := range current.Unwrap() {
 			collectCompletedReports(child, reports)

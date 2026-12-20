@@ -486,6 +486,13 @@ and free of input alias mutation or irreversible validation side effects.
 
 ## Pipeline callback faults (T08)
 
+A nil error pointer inside a non-nil callback error is a system fault. This
+includes validator results, recovered error values, scope factories, argument
+codecs and post-bind hooks. Guardy retains type and identity for errors.As and
+errors.Is without calling methods on that pointer. A sibling deadline remains
+visible. Completed observations survive, and argument dispatch stops before
+approval or execution.
+
 Every Validate invocation in sequential, policy and parallel phases, including
 middleware's Validate wrapper, has the same panic boundary. A panic is a validator
 system fault, never pass, retry or shadow observation. The failed callback's report

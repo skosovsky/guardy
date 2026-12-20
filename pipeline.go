@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"golang.org/x/sync/errgroup"
+
+	"github.com/skosovsky/guardy/internal/errtree"
 )
 
 // ValidatorMiddleware wraps a Validator with cross-cutting logic (metrics, logging).
@@ -629,6 +631,7 @@ func validatePolicySafely[T any](
 		}
 	}()
 	out, rep, err = policy.Validate(ctx, input, scope)
+	err, _ = errtree.Protect(err)
 	completed = true
 	return out, rep, err
 }

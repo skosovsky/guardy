@@ -9,6 +9,7 @@ import (
 
 	"github.com/skosovsky/guardy"
 	"github.com/skosovsky/guardy/ext/jsonschema"
+	"github.com/skosovsky/guardy/internal/errtree"
 )
 
 // MapArgsError maps only pre-handler failures. Public copy is static and bounded
@@ -20,9 +21,7 @@ func MapArgsError(err error) *toolsy.ToolError {
 	if err == nil {
 		return nil
 	}
-	if safe := safeArgsCause(err); safe != nil {
-		err = safe
-	}
+	err, _ = errtree.Protect(err)
 	code, retry, message := toolsy.CodeInternal, false, "argument validation failed"
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):

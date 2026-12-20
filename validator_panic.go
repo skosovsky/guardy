@@ -1,6 +1,10 @@
 package guardy
 
-import "context"
+import (
+	"context"
+
+	"github.com/skosovsky/guardy/internal/errtree"
+)
 
 // ValidatorPanicError is a Validate callback panic. Its default text is safe;
 // trusted diagnostics can explicitly inspect [ValidatorPanicError.PanicValue].
@@ -15,7 +19,8 @@ func (e *ValidatorPanicError) PanicValue() any { return e.value }
 // Unwrap retains an error-valued panic as its original typed cause.
 func (e *ValidatorPanicError) Unwrap() error {
 	cause, _ := e.value.(error)
-	return cause
+	safe, _ := errtree.Protect(cause)
+	return safe
 }
 
 // validateSafely covers Validate (including its middleware), not construction,
@@ -36,6 +41,7 @@ func validateSafely[T any](ctx context.Context, v Validator[T], input T) (out T,
 		}
 	}()
 	out, rep, err = v.Validate(ctx, input)
+	err, _ = errtree.Protect(err)
 	completed = true
 	return out, rep, err
 }

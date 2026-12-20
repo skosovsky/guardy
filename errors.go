@@ -4,18 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/skosovsky/guardy/internal/errtree"
 )
 
-// callbackCancellation checks context before interpreting a synchronous callback's result.
+// callbackCancellation checks for invalid error pointers and cancellation
+// before callers interpret a callback failure as a domain correction.
 // A wrapped cancellation from a child operation remains a fault even with a live parent.
 func callbackCancellation(ctx context.Context, callbackErr error) error {
+	callbackErr, invalid := errtree.Protect(callbackErr)
 	if err := ctx.Err(); err != nil {
 		if callbackErr != nil {
 			return errors.Join(err, callbackErr)
 		}
 		return err
 	}
-	if errors.Is(callbackErr, context.Canceled) || errors.Is(callbackErr, context.DeadlineExceeded) {
+	if invalid || errors.Is(callbackErr, context.Canceled) || errors.Is(callbackErr, context.DeadlineExceeded) {
 		return callbackErr
 	}
 	return nil

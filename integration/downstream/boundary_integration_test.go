@@ -137,13 +137,27 @@ func verifyNilFailure[T any](t *testing.T, binder toolsy.ArgsBinder[T], failure,
 		return toolsy.NewToolResult[string, string](""), nil
 	}, nil)
 
-	err := tool.Execute(
-		t.Context(),
+	env := toolsy.NewRunEnv(
 		nil,
-		toolsy.ToolInput{ArgsJSON: []byte(`{"value":"ok"}`)},
-		func(toolsy.Chunk) error { return nil },
+		toolsy.WithRunExecutionProfile(
+			profileFunc(
+				func(context.Context, toolsy.PreparedCall, toolsy.InvocationHandler, func(toolsy.Chunk) error) error {
+					t.Fatal("unexpected approval")
+					return nil
+				},
+			),
+		),
 	)
 
+	// Act.
+	err := tool.Execute(
+		t.Context(),
+		env,
+		toolsy.ToolInput{ArgsJSON: []byte(`{"value":"ok"}`)},
+		func(toolsy.Chunk) error { t.Fatal("unexpected output"); return nil },
+	)
+
+	// Assert.
 	mapped, ok := toolsy.AsToolError(err)
 	if !ok || mapped.Code != code || mapped.Retryable || !errors.Is(err, failure) || !errors.Is(err, original) ||
 		errors.Is(err, context.DeadlineExceeded) != deadline {
@@ -213,6 +227,46 @@ func TestIntegrationJoinedScopeDecisions(t *testing.T) {
 					t.Fatalf("got %+v", mapped)
 				}
 			}
+		})
+	}
+}
+
+func TestIntegrationNilValidatorCause(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"direct", "wrapped", "panic", "deadline"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			// Arrange.
+			var failure error = (*toolsy.ToolError)(nil)
+			raw := g.MustNewPipeline(
+				g.WithSequential(
+					g.ValidatorFunc[string](func(_ context.Context, input string) (string, *g.Report, error) {
+						switch mode {
+						case "panic":
+							panic(failure)
+						case "wrapped":
+							return input, nil, fmt.Errorf("private: %w", failure)
+						case "deadline":
+							return input, nil, errors.Join(failure, context.DeadlineExceeded)
+						default:
+							return input, nil, failure
+						}
+					}),
+				),
+			)
+			final := g.MustNewPipeline[string]()
+			typed, err := d.NewArgsBinder[sampleArgs](raw, final, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dynamic, err := d.NewJSONArgsBinder(raw, final, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act and assert on both real tools.
+			verifyNilFailure(t, typed, failure, failure, mode == "deadline")
+			verifyNilFailure(t, dynamic, failure, failure, mode == "deadline")
 		})
 	}
 }
