@@ -114,9 +114,15 @@ and a fresh stream. A short write can leave a prefix. Never replay it.
 ## Tool arguments
 
 For v0.15.0 move toolsy v0.18.0 to v0.20.9 and prompty v0.15.0 to v0.17.3.
-The module now selects mimetype v1.4.16, validator/v10 v10.30.6 and
+The module now selects mimetype v1.4.17, validator/v10 v10.30.6 and
 google/jsonschema-go v0.4.4. Refresh the consumer graph and check the selected
 versions with `go list -m all`.
+
+Both mimetype v1.4.16 and v1.4.17 passed the downstream fixtures.
+Keep the tested toolsy pin when relying on syntax corrections. In the
+separate v0.21.0 control, toolsy parses malformed JSON before invoking
+the custom binder. It returns nonretryable `SCHEMA_INVALID` without
+a Guardy policy failure. No handler runs.
 
 For resumed operations install the [host wrapper](integration/downstream/example_test.go)
 at the final binder boundary. Reload permissions and fail closed if intent,

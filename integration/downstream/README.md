@@ -208,3 +208,10 @@ new core. The negative MVS control reproduces that choice locally.
 
 The controls use local fixtures, real Go library calls and simulated
 providers. They do not establish interoperability with deployed services.
+
+The malformed-JSON fixture in `TestIntegrationCorrectionCauses` depends on
+toolsy invoking the supplied binder. In a separate consumer with toolsy
+v0.21.0 and either prompty v0.17.3 or v0.18.0, toolsy's `bindTypedArgs`
+rejects syntax before that callback. The fixture sees `SCHEMA_INVALID`,
+no retry and no Guardy failure. With toolsy v0.20.9 both prompty versions
+pass that case. Only the pinned combination defines the adapter contract.
