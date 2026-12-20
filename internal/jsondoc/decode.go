@@ -8,6 +8,8 @@ import (
 	"io"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/skosovsky/guardy/internal/errtree"
 )
 
 func checkEncoding(input string) error {
@@ -46,6 +48,9 @@ func Bind(input string, target any) error {
 	decoder := json.NewDecoder(strings.NewReader(input))
 	decoder.UseNumber()
 	if err := decoder.Decode(target); err != nil {
+		// A custom UnmarshalJSON can return a nil pointer in an error interface.
+		// Protect the chain before fmt calls its Error method.
+		_, err = errtree.Protect(err)
 		return fmt.Errorf("bind JSON: %w", err)
 	}
 	return nil
