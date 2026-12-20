@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/skosovsky/guardy/internal/partitions"
 )
 
 func TestFinalOnlyRuleRejectedForBoundedUnits(t *testing.T) {
@@ -203,7 +205,7 @@ func TestLengthChangingRedactionEverySplitWholeAndUnits(t *testing.T) {
 	for _, replacement := range []string{"X", "[long sanitized replacement 😊]"} {
 		for _, profile := range []ReleaseProfile{ReleaseWholeResponse, ReleaseValidatedUnits} {
 			input := "Привет secret!\n"
-			for split := 0; split <= len(input); split++ {
+			for split, pair := range partitions.SingleCuts(input) {
 				// Arrange: newline units are self-contained; no cross-unit guarantee.
 				rule := WithStreamingCapabilities(
 					ValidatorFunc[string](func(_ context.Context, value string) (string, *Report, error) {
@@ -219,8 +221,8 @@ func TestLengthChangingRedactionEverySplitWholeAndUnits(t *testing.T) {
 					t.Fatal(err)
 				}
 				// Act.
-				_, first := stream.Write([]byte(input[:split]))
-				_, second := stream.Write([]byte(input[split:]))
+				_, first := stream.Write([]byte(pair[0]))
+				_, second := stream.Write([]byte(pair[1]))
 				_, final := stream.Complete(context.Background())
 				// Assert.
 				if first != nil || second != nil || final != nil ||
@@ -245,7 +247,7 @@ func TestJSONRedactionLengthChangesEverySplit(t *testing.T) {
 	for _, replacement := range []string{"X", "[long safe replacement 😊]"} {
 		for _, profile := range []ReleaseProfile{ReleaseWholeResponse, ReleaseValidatedUnits} {
 			input := `{"text":"Привет secret"}`
-			for split := 0; split <= len(input); split++ {
+			for split, pair := range partitions.SingleCuts(input) {
 				// Arrange.
 				rule := WithStreamingCapabilities(
 					ValidatorFunc[string](func(_ context.Context, value string) (string, *Report, error) {
@@ -263,8 +265,8 @@ func TestJSONRedactionLengthChangesEverySplit(t *testing.T) {
 					t.Fatal(err)
 				}
 				// Act.
-				_, first := stream.Write([]byte(input[:split]))
-				_, second := stream.Write([]byte(input[split:]))
+				_, first := stream.Write([]byte(pair[0]))
+				_, second := stream.Write([]byte(pair[1]))
 				_, final := stream.Complete(context.Background())
 				// Assert: release also checks that redaction preserved JSON/UTF-8 framing.
 				if first != nil || second != nil || final != nil ||

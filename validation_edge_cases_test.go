@@ -8,12 +8,14 @@ import (
 	"strings"
 	"testing"
 	texttemplate "text/template"
+
+	"github.com/skosovsky/guardy/internal/partitions"
 )
 
 func TestBestEffortEveryUTF8Split(t *testing.T) {
 	// Arrange.
 	input := "abc€😊Z"
-	for split := 0; split <= len(input); split++ {
+	for split, pair := range partitions.SingleCuts(input) {
 		cfg := testStreamConfig(MustNewPipeline[string]())
 		cfg.Profile, cfg.MaxUnitBytes = ReleaseBestEffort, 4
 		var sink bytes.Buffer
@@ -22,8 +24,8 @@ func TestBestEffortEveryUTF8Split(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Act.
-		_, first := s.Write([]byte(input[:split]))
-		_, second := s.Write([]byte(input[split:]))
+		_, first := s.Write([]byte(pair[0]))
+		_, second := s.Write([]byte(pair[1]))
 		_, final := s.Complete(context.Background())
 		// Assert.
 		if first != nil || second != nil || final != nil || sink.String() != input {
@@ -35,7 +37,7 @@ func TestBestEffortEveryUTF8Split(t *testing.T) {
 func TestJSONFramingWhitespaceEverySplit(t *testing.T) {
 	// Arrange.
 	input := "{}\n [] \t\r\n"
-	for split := 0; split <= len(input); split++ {
+	for split, pair := range partitions.SingleCuts(input) {
 		cfg := testStreamConfig(MustNewPipeline[string]())
 		cfg.Profile, cfg.JSONValues = ReleaseValidatedUnits, true
 		cfg.MaxPendingBytes = cfg.MaxUnitBytes + 1
@@ -46,8 +48,8 @@ func TestJSONFramingWhitespaceEverySplit(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Act.
-		_, first := s.Write([]byte(input[:split]))
-		_, second := s.Write([]byte(input[split:]))
+		_, first := s.Write([]byte(pair[0]))
+		_, second := s.Write([]byte(pair[1]))
 		_, final := s.Complete(context.Background())
 		// Assert.
 		if first != nil || second != nil || final != nil || sink.String() != input {
@@ -86,7 +88,7 @@ func TestFallbackUsesSupportedReleaseStage(t *testing.T) {
 
 func TestJSONExactUnitLimitIndependentOfTransport(t *testing.T) {
 	for _, input := range []string{"{}", "{}\n", "{}[]"} {
-		for split := 0; split <= len(input); split++ {
+		for split, pair := range partitions.SingleCuts(input) {
 			// Arrange.
 			cfg := testStreamConfig(MustNewPipeline[string]())
 			cfg.Profile, cfg.JSONValues = ReleaseValidatedUnits, true
@@ -98,8 +100,8 @@ func TestJSONExactUnitLimitIndependentOfTransport(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Act.
-			_, first := s.Write([]byte(input[:split]))
-			_, second := s.Write([]byte(input[split:]))
+			_, first := s.Write([]byte(pair[0]))
+			_, second := s.Write([]byte(pair[1]))
 			outcome, final := s.Complete(context.Background())
 			// Assert: whitespace exceeds the previous unit budget, not a new unit.
 			if input == "{}\n" {

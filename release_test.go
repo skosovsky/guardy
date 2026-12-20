@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skosovsky/guardy/internal/partitions"
+
 	g "github.com/skosovsky/guardy"
 	"github.com/skosovsky/guardy/ext"
 )
@@ -30,15 +32,15 @@ func streamConfig(p *g.Pipeline[string]) g.StreamConfig {
 func TestWholeResponseRedactsEverySplit(t *testing.T) {
 	// Arrange: includes multi-byte characters and length-changing PII redaction.
 	value := "Привет alice@example.com!"
-	for split := 0; split <= len(value); split++ {
+	for split, pair := range partitions.SingleCuts(value) {
 		var sink bytes.Buffer
 		s, err := g.CompileStream(&sink, streamConfig(g.MustNewPipeline(g.WithSequential(ext.MustPIIValidator()))))
 		if err != nil {
 			t.Fatal(err)
 		}
 		// Act.
-		_, e1 := s.Write([]byte(value[:split]))
-		_, e2 := s.Write([]byte(value[split:]))
+		_, e1 := s.Write([]byte(pair[0]))
+		_, e2 := s.Write([]byte(pair[1]))
 		if sink.Len() != 0 {
 			t.Fatalf("split %d: premature release", split)
 		}

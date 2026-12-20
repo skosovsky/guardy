@@ -7,8 +7,9 @@ import (
 )
 
 const (
-	maxInput = 65536
-	maxCases = 4096
+	maxInput   = 65536
+	extraCases = 5 // Whole, one extra edge cut and three widths.
+	maxCases   = 4096
 )
 
 var (
@@ -21,7 +22,7 @@ func Visit(ctx context.Context, input string, budget int, visit func([]string) e
 	if ctx == nil || visit == nil || len(input) > maxInput || budget < 1 || budget > maxCases {
 		return 0, errInvalid
 	}
-	const extraCases = 5 // Whole, one extra edge cut and three widths.
+
 	total := len(input) + extraCases
 	if input == "" {
 		total = 1
@@ -61,4 +62,25 @@ func variant(ctx context.Context, s string, index int) []string {
 		parts = append(parts, s[offset:min(offset+width, len(s))])
 	}
 	return parts
+}
+
+// SingleCuts collects only the two-write cases for short, fixed test inputs.
+// Panicking on a bad fixture prevents silent loss of coverage.
+func SingleCuts(input string) [][]string {
+	if input == "" || len(input) > maxCases-extraCases {
+		panic(errInvalid)
+	}
+	cuts := make([][]string, 0, len(input)+1)
+	index := 0
+	_, err := Visit(context.Background(), input, maxCases, func(chunks []string) error {
+		if index > 0 && index <= len(input)+1 {
+			cuts = append(cuts, chunks)
+		}
+		index++
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+	return cuts
 }

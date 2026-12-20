@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/skosovsky/guardy/internal/partitions"
 )
 
 // The old incremental writer tests are migrated to explicit release profiles.
@@ -158,7 +160,7 @@ func TestJSONUnitFramingAcrossEverySplit(t *testing.T) {
 		`{"note":"braces } [ and escaped \" quote"}`,
 		`[{"name":"one"},{"name":"two"}]`,
 	} {
-		for split := 0; split <= len(input); split++ {
+		for split, pair := range partitions.SingleCuts(input) {
 			// Arrange.
 			rule := WithStreamingCapabilities(
 				ValidatorFunc[string](
@@ -177,8 +179,8 @@ func TestJSONUnitFramingAcrossEverySplit(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Act.
-			_, e1 := s.Write([]byte(input[:split]))
-			_, e2 := s.Write([]byte(input[split:]))
+			_, e1 := s.Write([]byte(pair[0]))
+			_, e2 := s.Write([]byte(pair[1]))
 			_, e3 := s.Complete(context.Background())
 			// Assert.
 			if e1 != nil || e2 != nil || e3 != nil || sink.String() != input {

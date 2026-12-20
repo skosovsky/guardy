@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skosovsky/guardy/internal/partitions"
 )
 
 type lineSink struct {
@@ -32,10 +34,7 @@ func compileLines(t *testing.T, w *lineSink, cfg StreamConfig) *StreamProcessor 
 func TestAuditFraming(t *testing.T) {
 	t.Parallel()
 	const input = "{\"a\":\n12}\n"
-	var chunks [][]string
-	for i := 0; i <= len(input); i++ {
-		chunks = append(chunks, []string{input[:i], input[i:]})
-	}
+	chunks := partitions.SingleCuts(input)
 	if len(chunks) != 11 {
 		t.Fatal(len(chunks))
 	}
