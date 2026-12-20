@@ -51,64 +51,69 @@ func TestArgumentFaultStages(t *testing.T) {
 	for _, stage := range []string{"factory", "scope", "raw", "raw-report", "final", "final-report", "edit", "cancel"} {
 		t.Run(stage, func(t *testing.T) {
 			t.Parallel()
-			// Arrange.
-			var cancel context.CancelFunc
-			fresh := func() context.Context {
-				ctx, stop := context.WithCancel(t.Context())
-				cancel = stop
-				t.Cleanup(stop)
-				return ctx
-			}
-			hits := 0
-			cause := errors.New("PRIVATE-MARKER")
-			var factory ScopeFactory
-			if stage == "factory" {
-				factory = func(context.Context) (ExecutionScope, error) { return nil, cause }
-			}
-			raw, final := MustNewPipeline[string](), MustNewPipeline[string]()
-			if stage == "scope" {
-				raw = MustNewPipeline(
-					WithPolicyValidators(MustTypedAttributeEquals[string](NewScopeKey[int]("required"), 1)),
-				)
-				cause = ErrScopeIncomplete
-			}
-			bad := MustNewPipeline(
-				WithSequential(ValidatorFunc[string](func(_ context.Context, v string) (string, *Report, error) {
-					switch stage {
-					case "cancel":
-						hits++
-						cancel()
-						return v, nil, nil
-					case "edit":
-						return v + " ", nil, nil
-					case "raw-report", "final-report":
-						return v, &Report{
-							Action:      ActionPass,
-							Disposition: DispositionSystemFault,
-							Reason:      "PRIVATE-MARKER",
-						}, nil
-					default:
-						return v, nil, cause
-					}
-				})),
-			)
-			switch stage {
-			case "raw", "raw-report":
-				raw = bad
-			case "final", "final-report", "edit", "cancel":
-				final = bad
-			}
+			testArgumentFaultStage(t, stage)
+		})
+	}
+}
+
+func testArgumentFaultStage(t *testing.T, stage string) {
+	t.Helper()
+	// Arrange.
+	var cancel context.CancelFunc
+	fresh := func() context.Context {
+		ctx, stop := context.WithCancel(t.Context())
+		cancel = stop
+		t.Cleanup(stop)
+		return ctx
+	}
+	hits := 0
+	cause := errors.New("PRIVATE-MARKER")
+	var factory ScopeFactory
+	if stage == "factory" {
+		factory = func(context.Context) (ExecutionScope, error) { return nil, cause }
+	}
+	raw, final := MustNewPipeline[string](), MustNewPipeline[string]()
+	if stage == "scope" {
+		raw = MustNewPipeline(
+			WithPolicyValidators(MustTypedAttributeEquals[string](NewScopeKey[int]("required"), 1)),
+		)
+		cause = ErrScopeIncomplete
+	}
+	bad := MustNewPipeline(
+		WithSequential(ValidatorFunc[string](func(_ context.Context, v string) (string, *Report, error) {
 			switch stage {
 			case "cancel":
-				cause = context.Canceled
-			case "edit", "raw-report", "final-report":
-				cause = ErrValidatorFailed
+				hits++
+				cancel()
+				return v, nil, nil
+			case "edit":
+				return v + " ", nil, nil
+			case "raw-report", "final-report":
+				return v, &Report{
+					Action:      ActionPass,
+					Disposition: DispositionSystemFault,
+					Reason:      "PRIVATE-MARKER",
+				}, nil
+			default:
+				return v, nil, cause
 			}
-			checkFaultWrappers(fresh, t, raw, final, factory, cause)
-			if stage == "cancel" && hits != 3 {
-				t.Fatalf("final calls = %d", hits)
-			}
-		})
+		})),
+	)
+	switch stage {
+	case "raw", "raw-report":
+		raw = bad
+	case "final", "final-report", "edit", "cancel":
+		final = bad
+	}
+	switch stage {
+	case "cancel":
+		cause = context.Canceled
+	case "edit", "raw-report", "final-report":
+		cause = ErrValidatorFailed
+	}
+	checkFaultWrappers(fresh, t, raw, final, factory, cause)
+	if stage == "cancel" && hits != 3 {
+		t.Fatalf("final calls = %d", hits)
 	}
 }
 
