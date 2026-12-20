@@ -295,6 +295,51 @@ Run `go test -race ./...`. Use public case names only. See the
 [mutation tests](guardytest/comparison_test.go) for code changes, execution
 counts and byte comparisons. Keep attempt-level evaluation in evaly.
 
+## Observe writes across turns
+
+Define the checks, count and exact allowed bytes for each answer, history
+record, next request and export. Record each rule **inside** the validator.
+Separately intercept the bytes at the writer or the store's commit point.
+Capture the checks already made at each write. Treat a disconnected tap as
+`no_data` and fail a required route. A configured boundary or quiet observer
+cannot prove a check ran. Keep test data synthetic, log only route and category,
+and leave real transports disconnected.
+
+The [four writers](integration/context_policy_reference_test.go) store JSON
+projections and read history on turn two. The [journal](guardytest/journal_test.go)
+checks a sequence of events and newline-framed records. Both caught 4/4 changes
+with zero findings on their clean runs. Each found a skipped rule on clean
+input, original history bytes, a duplicate answer and an export envelope.
+Both stopped writes on unconfirmed trust and serialization errors.
+
+| Two-turn fixture | One run | Two independent runs | Allocations for two |
+| --- | ---: | ---: | ---: |
+| Writers | 11.51 µs | 23.78 µs | 226 |
+| Journal | 13.07 µs | 27.50 µs | 244 |
+
+Medians of three runs on an Apple M1 Max with Go 1.27.5 and GOMAXPROCS=4.
+Run `go test -run '^$' -bench BenchmarkTurnChannels -benchmem -count=3 .`
+in integration and use BenchmarkChannelJournal in guardytest. Each verifier
+has 12 nonblank body lines excluding closing braces. Only the final success
+return matches verbatim. Sharing it would save zero lines after the call.
+Keep both as test recipes. A shared API would also need adapters for writer
+snapshots and journal ordering.
+
+Run `sh integration/testdata/turns/check.sh` from the root for an isolated
+contexty v0.13.4 and prompty v0.17.3 consumer. WithPromptSafe alone leaves
+the original in the serialized second request. CurrentTurnPersistPromptSafe
+stores the clean representation. The host chooses retention and must clean
+each read if it retains originals. Before restoring a token, verify recipient,
+session and expiry using host facts. Fetch fresh authorization for the
+destination after lookup as in the [restore test](integration/downstream/recipes_e2e_test.go).
+Possession of a token grants no permission.
+
+The [external detector example](examples/custom_validator/detector.go) wraps a
+synthetic matcher with ValidatorFunc. Run `go test -v .` in examples/custom_validator.
+New and known findings export only a category code. A detector error stops
+export. Keep diagnostic errors private. The application owns the catalog,
+updates and accuracy. The built-in PII matcher covers specific formats only.
+
 ## Packages and optional installation
 
 | Import | Purpose |

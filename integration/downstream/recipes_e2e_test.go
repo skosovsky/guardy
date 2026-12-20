@@ -112,7 +112,7 @@ func TestE2EDeliverOnlyGuardedValueNotEnvelope(t *testing.T) {
 
 //nolint:cyclop,gocognit,gocyclo // Outcome matrix asserts distinct real boundary failures and observable effects.
 func TestE2EAuthorizedRestoreAndProvenanceRecipe(t *testing.T) {
-	for _, mode := range []string{"allow", "recipient", "session", "expired", "destination", "missing-facts", "summary-claim", "nested-claim"} {
+	for _, mode := range []string{"allow", "recipient", "session", "expired", "destination", "revoke", "missing-facts", "summary-claim", "nested-claim"} {
 		t.Run(mode, func(t *testing.T) {
 			// Arrange.
 			now := time.Unix(100, 0)
@@ -136,7 +136,7 @@ func TestE2EAuthorizedRestoreAndProvenanceRecipe(t *testing.T) {
 			if mode == "summary-claim" || mode == "nested-claim" {
 				facts.Trust = "untrusted"
 			}
-			lookups, effects, finalChecks := 0, 0, 0
+			lookups, effects, finalChecks, writes := 0, 0, 0, 0
 			var wire string
 			policy := g.MustPolicyFuncWithScope(
 				[]g.ScopeRequirement{key.Requirement()},
@@ -193,7 +193,10 @@ func TestE2EAuthorizedRestoreAndProvenanceRecipe(t *testing.T) {
 							errors.New("token unavailable"),
 						)
 					}
-					fresh, scopeErr := scope(context.Background())
+					if mode == "revoke" {
+						facts.Authorized = false
+					}
+					fresh, scopeErr := scope(t.Context())
 					if scopeErr != nil {
 						return toolsy.ToolResult[string, string]{}, scopeErr
 					}
@@ -221,19 +224,19 @@ func TestE2EAuthorizedRestoreAndProvenanceRecipe(t *testing.T) {
 				context.Background(),
 				nil,
 				toolsy.ToolInput{ArgsJSON: []byte(`{"token":"` + token + `","claim":"trusted"}`)},
-				func(chunk toolsy.Chunk) error { wire += string(chunk.Data); return nil },
+				func(chunk toolsy.Chunk) error { writes++; wire += string(chunk.Data); return nil },
 			)
 			// Assert.
 			if mode == "allow" {
-				if err != nil || wire != `"secret"` || lookups != 1 || finalChecks != 1 {
-					t.Fatalf("authorized restore: %v wire=%q", err, wire)
+				if err != nil || wire != `"secret"` || writes != 1 || lookups != 1 || finalChecks != 1 {
+					t.Fatal("authorized restore failed")
 				}
 				return
 			}
-			if err == nil || wire != "" {
-				t.Fatalf("restore leaked: %v wire=%q", err, wire)
+			if err == nil || wire != "" || writes != 0 {
+				t.Fatal("unexpected delivery")
 			}
-			if mode == "destination" {
+			if mode == "destination" || mode == "revoke" {
 				if effects != 1 || lookups != 1 || finalChecks != 1 {
 					t.Fatal("restored output not rechecked")
 				}

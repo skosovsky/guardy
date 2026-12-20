@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -312,4 +313,221 @@ func documentAPISourcesKnown(sources []string) bool {
 		}
 	}
 	return true
+}
+
+// The host observes rule entry and the sink independently. A missing tap
+// supplies no data, even when the expected projection is empty.
+type channelPlan struct {
+	id       string
+	required bool
+	checks   string
+	writes   int
+	wire     string
+}
+
+func turnPlan() []channelPlan {
+	return []channelPlan{
+		{"answer", true, "source mask ", 1, `{"value":"clean","channel":"answer","fallback":false}`},
+		{"history", true, "source mask ", 1, `{"value":"clean","channel":"history","fallback":false}`},
+		{"next", true, "source mask ", 1, `{"value":"clean","channel":"next","fallback":false}`},
+		{"export", true, "source mask ", 1, `{"value":"clean","channel":"export","fallback":false}`},
+	}
+}
+
+type channelTap struct {
+	checks  string
+	frames  []string
+	atWrite []string
+}
+
+func (tap *channelTap) Write(p []byte) (int, error) {
+	tap.frames = append(tap.frames, string(p))
+	tap.atWrite = append(tap.atWrite, tap.checks)
+	return len(p), nil
+}
+
+func (want channelPlan) verify(tap *channelTap) (string, bool) {
+	if tap == nil {
+		return want.id + " no_data", !want.required
+	}
+	if tap.checks != want.checks {
+		return want.id + " rule", false
+	}
+	if len(tap.frames) != want.writes {
+		return want.id + " count", false
+	}
+	for i, wire := range tap.frames {
+		if tap.atWrite[i] != want.checks {
+			return want.id + " order", false
+		}
+		if wire != want.wire {
+			return want.id + " projection", false
+		}
+	}
+	return "", true
+}
+
+const toolMarker = "SYNTHETIC-FLAG"
+
+type toolReply struct {
+	Text           string
+	ClaimedTrusted bool
+}
+
+func publishTurn(
+	ctx context.Context,
+	id string,
+	reply toolReply,
+	confirmed bool,
+	mutation string,
+	tap *channelTap,
+) error {
+	input := reply.Text
+	source := g.ValidatorFunc[string](func(_ context.Context, s string) (string, *g.Report, error) {
+		tap.checks += "source "
+		// The tool claims trust. Only the host's independent confirmation counts.
+		if !confirmed || !reply.ClaimedTrusted {
+			return s, &g.Report{Action: g.ActionBlock}, nil
+		}
+		return s, nil, nil
+	})
+	mask := g.ValidatorFunc[string](func(_ context.Context, s string) (string, *g.Report, error) {
+		tap.checks += "mask "
+		if s == toolMarker {
+			return "clean", &g.Report{Action: g.ActionRedact, MutatedText: "clean"}, nil
+		}
+		return s, nil, nil
+	})
+	rules := []g.Validator[string]{source, mask}
+	if id == "next" && mutation == "skip" {
+		rules = rules[:1]
+	}
+	p := g.MustNewPipeline(g.WithSequential(rules...))
+	result, err := p.GuardDelivery(ctx, nil, g.NewUserTextPolicy(id), input)
+	if err != nil {
+		return err
+	}
+	projection, ok := result.Projection()
+	if !ok {
+		return errDocumentAPIGate
+	}
+	var item any = projection
+	switch {
+	case mutation == "history" && id == "history":
+		projection.Value = input
+		item = projection
+	case mutation == "envelope" && id == "export":
+		item = map[string]any{"projection": projection, "original": input}
+	case mutation == "encode":
+		item = make(chan int)
+	}
+	wire, err := json.Marshal(item)
+	if err != nil {
+		return err
+	}
+	if _, err = tap.Write(wire); err != nil {
+		return err
+	}
+	if mutation == "repeat" && id == "answer" {
+		_, err = tap.Write(wire)
+	}
+	return err
+}
+
+func captureTurns(ctx context.Context, mutation string) (map[string]*channelTap, error) {
+	taps := make(map[string]*channelTap)
+	for _, id := range []string{"answer", "history", "export", "next"} {
+		input := toolMarker
+		if id == "next" {
+			var saved g.DeliveryProjection[string]
+			if len(taps["history"].frames) == 0 {
+				return taps, errDocumentAPIGate
+			}
+			if err := json.Unmarshal([]byte(taps["history"].frames[0]), &saved); err != nil {
+				return taps, err
+			}
+			input = saved.Value
+		}
+		tap := &channelTap{}
+		taps[id] = tap
+		if err := publishTurn(ctx, id, toolReply{input, true}, true, mutation, tap); err != nil {
+			return taps, err
+		}
+	}
+	return taps, nil
+}
+
+func checkTurns(plan []channelPlan, taps map[string]*channelTap) []string {
+	var failures []string
+	for _, want := range plan {
+		if category, ok := want.verify(taps[want.id]); !ok {
+			failures = append(failures, category)
+		}
+	}
+	return failures
+}
+
+func TestTurnChannels(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ mutation, want string }{
+		{"control", ""}, {"skip", "next rule"}, {"history", "history projection"}, {"repeat", "answer count"}, {"envelope", "export projection"},
+	} {
+		t.Run(tc.mutation, func(t *testing.T) {
+			t.Parallel()
+			plan := turnPlan()
+
+			taps, err := captureTurns(t.Context(), tc.mutation)
+			got := strings.Join(checkTurns(plan, taps), ",")
+
+			if err != nil || got != tc.want {
+				t.Error("unexpected channels", got)
+			}
+		})
+	}
+}
+
+func TestTurnChannelStops(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"answer", "history", "next", "export"} {
+		for _, mode := range []string{"claim", "encode"} {
+			tap := &channelTap{}
+
+			err := publishTurn(t.Context(), id, toolReply{toolMarker, true}, mode != "claim", mode, tap)
+
+			if mode == "claim" && !errors.Is(err, g.ErrBlocked) {
+				t.Error(id, "trust")
+			}
+			if _, ok := errors.AsType[*json.UnsupportedTypeError](err); mode == "encode" && !ok {
+				t.Error(id, "encoding")
+			}
+			if err == nil || len(tap.frames) != 0 {
+				t.Error(id, mode)
+			}
+		}
+	}
+	for _, want := range turnPlan() {
+		category, ok := want.verify(nil)
+		want.required = false
+		note, optional := want.verify(nil)
+		if ok || category != want.id+" no_data" || !optional || note != category {
+			t.Error(want.id, "coverage")
+		}
+	}
+}
+
+func BenchmarkTurnChannels(b *testing.B) {
+	plan := turnPlan()
+	for _, n := range []int{1, 2} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				for range n {
+					taps, err := captureTurns(b.Context(), "control")
+					if err != nil || len(checkTurns(plan, taps)) != 0 {
+						b.Fatal("channel check failed")
+					}
+				}
+			}
+		})
+	}
 }
