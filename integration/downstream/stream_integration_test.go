@@ -389,3 +389,36 @@ func TestIntegrationProvisionalLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationLimitDiagnostic(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"input", "pending", "unit", "output"} {
+		cfg := textConfig(g.ReleaseWholeResponse)
+		switch field {
+		case "input":
+			cfg.MaxInputBytes = 5
+		case "pending":
+			cfg.MaxPendingBytes = 5
+		case "unit":
+			cfg.MaxUnitBytes = 5
+		case "output":
+			cfg.MaxOutputBytes = 3
+		}
+		var observed g.StreamCategory
+		cfg.Observer = func(e g.StreamEvent) { observed = e.Outcome.Category }
+		var sink bytes.Buffer
+		stream := textStream(t.Context(), prompty.OutcomeCompleted, nil, nil)
+
+		r, err := d.ConsumeTextStream(t.Context(), stream, &sink, cfg)
+
+		var failure *g.ReleaseError
+		if !errors.As(err, &failure) {
+			t.Fatal("no ReleaseError")
+		}
+		if r.Outcome.Category != g.StreamLimit || failure.Outcome.Category != g.StreamLimit ||
+			observed != g.StreamLimit || r.Route != d.TextDelivery || sink.Len() != 0 {
+			t.Errorf("%s outcome=%s err=%s observed=%s route=%s bytes=%d",
+				field, r.Outcome.Category, failure.Outcome.Category, observed, r.Route, sink.Len())
+		}
+	}
+}

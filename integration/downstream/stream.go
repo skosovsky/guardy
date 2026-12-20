@@ -8,6 +8,7 @@ import (
 	"github.com/skosovsky/prompty"
 
 	"github.com/skosovsky/guardy"
+	"github.com/skosovsky/guardy/internal/streamlimit"
 )
 
 // TextRoute tells the host why this operation ended. It grants no retry or resume.
@@ -88,7 +89,7 @@ func acceptChunk(
 			if errors.Is(err, prompty.ErrNonTextResponse) {
 				return abortText(processor, TextUnsupported, err)
 			}
-			return abortText(processor, TextDelivery, err)
+			return abortText(processor, TextDelivery, &streamlimit.Error{Cause: err})
 		}
 		return TextRelease{}, nil
 	}

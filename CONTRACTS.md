@@ -863,7 +863,8 @@ In whole-response mode, count text bytes during admission. Both TextPart
 and non-nil *TextPart are accepted. Only after successful completion does
 Guardy submit the assembled Response.StrictText to policy, in prompty's
 final part order. ReceivedBytes counts bytes submitted to the processor.
-A rejected provisional response never reaches it. Progressive profiles
+A rejected provisional response never reaches it. An admission limit
+produces TextDelivery and StreamLimit in the outcome, error and final event. Progressive profiles
 require an ordered append-only source. An explicit part finalization stops
 progressive consumption with TextUnsupported. Earlier writes are irreversible.
 

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/skosovsky/guardy/internal/streamlimit"
 )
 
 // ReleaseProfile is an explicit promise about when bytes become irreversible.
@@ -482,7 +484,12 @@ func (s *StreamProcessor) Abort(cause error) (StreamOutcome, error) {
 	if cause == nil {
 		cause = io.ErrUnexpectedEOF
 	}
-	err := s.fail(StreamIncomplete, cause, DecisionFromReport(nil))
+	category := StreamIncomplete
+	// Only the adapter's own admission check can signal a provisional limit.
+	if _, exceeded := any(cause).(*streamlimit.Error); exceeded && s.cfg.Profile == ReleaseWholeResponse {
+		category = StreamLimit
+	}
+	err := s.fail(category, cause, DecisionFromReport(nil))
 	return s.outcome, err
 }
 
