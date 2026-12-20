@@ -224,7 +224,7 @@ func errorFromDecision(rep *Report) error {
 
 // A join may contain a correction before an independent fault. Inspect each
 // branch, retaining only the disposition and payload kind for the outer report.
-func nestedPolicyFault(err error) Decision {
+func nestedDecision(err error) Decision {
 	var result Decision
 	if err == nil {
 		return result
@@ -235,27 +235,31 @@ func nestedPolicyFault(err error) Decision {
 			found = matcher.As(&policy)
 		}
 	}
-	if found && policy != nil && policy.Decision.IsSystemFault() {
-		result.Disposition = DispositionSystemFault
-		result.PayloadKind = policy.Decision.PayloadKind
+	if found && policy != nil {
+		mergeNestedDecision(&result, policy.Decision)
 	}
 	switch e := err.(type) { //nolint:errorlint // Walk each branch individually.
 	case interface{ Unwrap() []error }:
 		for _, child := range e.Unwrap() {
-			mergeNestedFault(&result, nestedPolicyFault(child))
+			mergeNestedDecision(&result, nestedDecision(child))
 		}
 	case interface{ Unwrap() error }:
-		mergeNestedFault(&result, nestedPolicyFault(e.Unwrap()))
+		mergeNestedDecision(&result, nestedDecision(e.Unwrap()))
 	}
 	return result
 }
 
-func mergeNestedFault(result *Decision, child Decision) {
-	if child.IsSystemFault() {
-		result.Disposition = DispositionSystemFault
-		if payloadKindPriority(child.PayloadKind) > payloadKindPriority(result.PayloadKind) {
-			result.PayloadKind = child.PayloadKind
-		}
+func mergeNestedDecision(result *Decision, child Decision) {
+	if payloadKindPriority(child.PayloadKind) > payloadKindPriority(result.PayloadKind) {
+		result.PayloadKind = child.PayloadKind
+	}
+	switch {
+	case child.IsSystemFault():
+		result.Action, result.Disposition = ActionPass, DispositionSystemFault
+	case child.IsTerminal() && !result.IsSystemFault():
+		result.Action, result.Disposition = ActionBlock, DispositionTerminalDeny
+	case child.IsRetryable() && result.Disposition == DispositionNone:
+		result.Action, result.Disposition = ActionRetry, DispositionRetryableCorrection
 	}
 }
 
@@ -269,7 +273,7 @@ func validatorFaultReport(cause error) Report {
 		Code:        CodeValidatorFailed,
 		Reason:      reason,
 		Disposition: DispositionSystemFault,
-		PayloadKind: nestedPolicyFault(cause).PayloadKind,
+		PayloadKind: nestedDecision(cause).PayloadKind,
 	}
 }
 

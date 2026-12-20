@@ -41,7 +41,9 @@ the next stage. Cancellation/deadline errors, including wrapped callback errors 
 a live parent context, are system faults with their causes retained through errors.Is.
 A system fault from a nested Guardy check remains a fault even when a
 decoder or post-bind hook wraps it or joins it with a domain error. Preserve
-the cause and the most restrictive nested classification. Ordinary post-bind
+the causes and the most restrictive classification across all nested decisions,
+including denials and corrections. A nested denial stops binding. Parallel
+checks retain all independent failures even after sibling cancellation. Ordinary post-bind
 domain errors remain corrections. SemanticValidator and LLMJudge
 also check context before/after their synchronous callback when called directly;
 Pipeline projects their errors into canonical faults. Cancellation is cooperative:

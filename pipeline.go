@@ -531,7 +531,7 @@ func (p *Pipeline[T]) run(
 		block    *Report
 		retry    *Report
 		slowReps []Report
-		firstErr error
+		faults   []error
 	)
 	phase2Ctx, cancelPhase2 := context.WithCancel(ctx)
 	defer cancelPhase2()
@@ -563,18 +563,14 @@ func (p *Pipeline[T]) run(
 					}
 				}
 				mu.Lock()
-				if firstErr == nil {
-					firstErr = validateErr
-				}
+				faults = append(faults, validateErr)
 				mu.Unlock()
 				return validateErr
 			}
 			if rep != nil && rep.Action == ActionRedact {
 				e := fmt.Errorf("%w: parallel phase validator must not return ActionRedact", ErrValidatorFailed)
 				mu.Lock()
-				if firstErr == nil {
-					firstErr = e
-				}
+				faults = append(faults, e)
 				mu.Unlock()
 				return e
 			}
@@ -597,13 +593,14 @@ func (p *Pipeline[T]) run(
 	}
 
 	err := g.Wait()
+	// errgroup cancels on the first error. Keep other completed failures too.
+	if len(faults) > 1 {
+		err = errors.Join(faults...)
+	}
 	reports = append(reports, slowReps...)
 	partial := p.finalizeResult(current, reports)
 	if err != nil {
 		return p.validatorFaultResult(current, reports, err)
-	}
-	if firstErr != nil {
-		return p.validatorFaultResult(current, reports, firstErr)
 	}
 	if err := ctx.Err(); err != nil {
 		return p.validatorFaultResult(current, reports, err)

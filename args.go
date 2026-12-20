@@ -189,13 +189,7 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 
 	value, bindReport, bindErr := p.bind(ctx, result.Output)
 	if bindReport != nil {
-		// Retain attested classification without changing the correction decision.
-		if completed := CompletedReportFromError(bindErr); completed != nil {
-			bindReport.PayloadKind = AggregatePayloadKind([]Report{*completed, *bindReport})
-		}
-		payload.Reports = append(payload.Reports, *bindReport)
-		decisionReport := refreshGuardedArgsDecision(&payload)
-		return payload, retryErrorFromReport(decisionReport)
+		return bindRejection(payload, bindReport, bindErr)
 	}
 	if bindErr != nil {
 		return argsFault(payload, bindErr)
@@ -294,8 +288,27 @@ func bindCallbackFault(ctx context.Context, err error) error {
 	if fault := callbackCancellation(ctx, err); fault != nil {
 		return fault
 	}
-	if err != nil && (errors.Is(err, ErrValidatorFailed) || nestedPolicyFault(err).IsSystemFault()) {
+	if err != nil && (errors.Is(err, ErrValidatorFailed) || nestedDecision(err).IsSystemFault()) {
 		return err
 	}
 	return nil
+}
+
+// Preserve an explicit nested policy decision without interpreting ordinary
+// codec errors as policy denials. Only the outer decision is public.
+func bindRejection[T any](payload GuardedArgs[T], rep *Report, cause error) (GuardedArgs[T], error) {
+	decision := nestedDecision(cause)
+	if decision.IsTerminal() || errors.Is(cause, ErrBlocked) {
+		rep = FinishReport(&Report{Action: ActionBlock, Code: CodePolicyViolation}, ControlSpec{Action: ActionBlock})
+	}
+	rep.PayloadKind = decision.PayloadKind
+	if completed := CompletedReportFromError(cause); completed != nil {
+		rep.PayloadKind = AggregatePayloadKind([]Report{*completed, *rep})
+	}
+	payload.Reports = append(payload.Reports, *rep)
+	outer := errorFromDecision(refreshGuardedArgsDecision(&payload))
+	if decision.Disposition != DispositionNone || errors.Is(cause, ErrBlocked) {
+		return payload, &PolicyFailure{Decision: payload.Decision, Cause: errors.Join(outer, cause)}
+	}
+	return payload, outer
 }
