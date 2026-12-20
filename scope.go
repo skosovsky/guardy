@@ -1,6 +1,7 @@
 package guardy
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -245,7 +246,7 @@ func mergeRequiredKeys(existing []string, keys []string) []string {
 	return out
 }
 
-func checkScopeRequirements(scope ExecutionScope, requirements []ScopeRequirement) error {
+func checkScopeRequirements(ctx context.Context, scope ExecutionScope, requirements []ScopeRequirement) error {
 	if len(requirements) == 0 {
 		return nil
 	}
@@ -258,6 +259,9 @@ func checkScopeRequirements(scope ExecutionScope, requirements []ScopeRequiremen
 		if req.Key == "" {
 			continue
 		}
+		if ctx.Err() != nil {
+			break
+		}
 		value, ok := scope.Lookup(req.Key)
 		if !ok {
 			missing = append(missing, req.Key)
@@ -265,16 +269,24 @@ func checkScopeRequirements(scope ExecutionScope, requirements []ScopeRequiremen
 			continue
 		}
 		if !req.accepts(value) {
-			return &ScopeTypeError{Requirement: req}
+			err := &ScopeTypeError{Requirement: req}
+			if interrupted := ctx.Err(); interrupted != nil {
+				return errors.Join(interrupted, err)
+			}
+			return err
 		}
 	}
 	if len(missing) > 0 {
-		return &ScopeIncompleteError{
+		err := &ScopeIncompleteError{
 			Missing:             missing,
 			MissingRequirements: missingReqs,
 		}
+		if interrupted := ctx.Err(); interrupted != nil {
+			return errors.Join(interrupted, err)
+		}
+		return err
 	}
-	return nil
+	return ctx.Err()
 }
 
 // accepts mirrors the dynamic type assertion used by ScopeKey.Lookup.

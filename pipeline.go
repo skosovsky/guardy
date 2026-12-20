@@ -433,7 +433,7 @@ var errFinalMutation = errors.New("guardy: final guard mutated canonical bytes")
 func (p *Pipeline[T]) run(
 	ctx context.Context, scope ExecutionScope, input T, unchanged func(T) bool,
 ) (RunResult[T], error) {
-	if err := checkScopeRequirements(scope, p.requiredScope); err != nil {
+	if err := checkScopeRequirements(ctx, scope, p.requiredScope); err != nil {
 		return p.validatorFaultResult(ctx, input, nil, err)
 	}
 	if scope == nil {

@@ -172,7 +172,7 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 	if p == nil || p.raw == nil {
 		return argsFault(ctx, payload, errArgsPipelineNil)
 	}
-	if err := checkScopeRequirements(scope, p.RequiredScope()); err != nil {
+	if err := checkScopeRequirements(ctx, scope, p.RequiredScope()); err != nil {
 		return argsFault(ctx, payload, err)
 	}
 	result, err := p.raw.Run(ctx, scope, raw)

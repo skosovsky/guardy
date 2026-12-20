@@ -87,7 +87,7 @@ func executeCorrection[T any](t *testing.T, binder toolsy.ArgsBinder[T], raw str
 type panickingInput struct{}
 
 func (*panickingInput) UnmarshalJSON([]byte) error {
-	panic(&g.PolicyFailure{Decision: g.Decision{Disposition: g.DispositionRetryableCorrection}})
+	panic(&g.PolicyFailure{Decision: g.Decision{Action: g.ActionRetry, Disposition: g.DispositionRetryableCorrection}})
 }
 
 func TestIntegrationRecoveredScopeFailure(t *testing.T) {
@@ -99,8 +99,11 @@ func TestIntegrationRecoveredScopeFailure(t *testing.T) {
 		t.Fatal("expected codec fault")
 	}
 	checkRecoveredScope(t, codec.Cause, g.ErrValidatorFailed)
-	for _, decision := range []g.FailureDisposition{g.DispositionRetryableCorrection, g.DispositionTerminalDeny} {
-		cause := &g.PolicyFailure{Decision: g.Decision{Disposition: decision}}
+	for _, decision := range []g.Decision{
+		{Action: g.ActionRetry, Disposition: g.DispositionRetryableCorrection},
+		{Action: g.ActionBlock, Disposition: g.DispositionTerminalDeny},
+	} {
+		cause := &g.PolicyFailure{Decision: decision}
 		pipeline := g.MustNewPipeline(
 			g.WithSequential(
 				g.ValidatorFunc[string](func(context.Context, string) (string, *g.Report, error) { panic(cause) }),

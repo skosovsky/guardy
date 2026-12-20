@@ -182,7 +182,7 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 	if p == nil || p.raw == nil {
 		return jsonArgsFault(ctx, args, errJSONArgsPipelineNil)
 	}
-	if err := checkScopeRequirements(scope, p.RequiredScope()); err != nil {
+	if err := checkScopeRequirements(ctx, scope, p.RequiredScope()); err != nil {
 		return jsonArgsFault(ctx, args, err)
 	}
 	result, err := p.raw.Run(ctx, scope, raw)
@@ -198,17 +198,12 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 	}
 
 	document, decodeErr := jsondoc.Decode(result.Output)
+	if interrupted := callbackCancellation(ctx, decodeErr); interrupted != nil {
+		return jsonArgsFault(ctx, args, interrupted)
+	}
 	object, _ := document.(map[string]any)
 	if decodeErr != nil || object == nil {
-		rep := FinishReport(&Report{
-			Action:   ActionRetry,
-			Code:     CodeJSONInvalid,
-			Reason:   "invalid JSON object for dynamic args",
-			Feedback: jsonObjectFeedback(decodeErr),
-		}, ControlSpec{Action: ActionRetry})
-		args.Reports = append(args.Reports, *rep)
-		decisionReport := refreshGuardedJSONArgsDecision(&args)
-		return args, retryErrorWithCause(decisionReport, decodeErr)
+		return rejectJSONObject(args, decodeErr)
 	}
 	canonical, encodeErr := json.Marshal(object)
 	if encodeErr != nil {
@@ -227,6 +222,16 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 			return args, decErr
 		}
 	}
+	return p.finish(ctx, scope, args, object, encoded)
+}
+
+func (p *JSONArgsPipeline) finish(
+	ctx context.Context,
+	scope ExecutionScope,
+	args GuardedJSONArgs,
+	object map[string]any,
+	encoded string,
+) (GuardedJSONArgs, error) {
 	if p.final != nil {
 		checked, finalErr := runFinalGuard(ctx, scope, p.final, encoded)
 		args.Reports = append(args.Reports, checked.Reports...)
@@ -278,6 +283,18 @@ func refreshGuardedJSONArgsDecision(args *GuardedJSONArgs) *Report {
 	decisionReport := policyDecisionReport(args.Reports, args.PayloadKind)
 	args.Decision = DecisionFromReport(decisionReport)
 	return decisionReport
+}
+
+func rejectJSONObject(args GuardedJSONArgs, decodeErr error) (GuardedJSONArgs, error) {
+	rep := FinishReport(&Report{
+		Action:   ActionRetry,
+		Code:     CodeJSONInvalid,
+		Reason:   "invalid JSON object for dynamic args",
+		Feedback: jsonObjectFeedback(decodeErr),
+	}, ControlSpec{Action: ActionRetry})
+	args.Reports = append(args.Reports, *rep)
+	decisionReport := refreshGuardedJSONArgsDecision(&args)
+	return args, retryErrorWithCause(decisionReport, decodeErr)
 }
 
 func jsonObjectFeedback(err error) string {

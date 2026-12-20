@@ -27,13 +27,13 @@ func TestCheckScopeRequirements(t *testing.T) {
 	// Arrange.
 	requirements := []ScopeRequirement{NewScopeKey[string]("k").Requirement()}
 	// Act / Assert.
-	if err := checkScopeRequirements(MapScope{"k": "v"}, requirements); err != nil {
+	if err := checkScopeRequirements(t.Context(), MapScope{"k": "v"}, requirements); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkScopeRequirements(MapScope{}, requirements); !errors.Is(err, ErrScopeIncomplete) {
+	if err := checkScopeRequirements(t.Context(), MapScope{}, requirements); !errors.Is(err, ErrScopeIncomplete) {
 		t.Fatalf("err = %v", err)
 	}
-	if err := checkScopeRequirements(MapScope{}, nil); err != nil {
+	if err := checkScopeRequirements(t.Context(), MapScope{}, nil); err != nil {
 		t.Fatal("empty required keys should pass")
 	}
 }

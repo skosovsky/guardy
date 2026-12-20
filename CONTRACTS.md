@@ -299,7 +299,9 @@ completed observations from a failing callback. This includes recoverable
 decoder and post-bind failures. For corrections, errors.Is matches
 ErrRetryRequested and errors.As can recover the original decoder or hook
 error from either the returned error or its PolicyFailure. A scope factory failure
-concurrent with cancellation retains both causes.
+concurrent with cancellation retains both causes. A deadline reached during
+a required scope lookup or dynamic JSON decoding also takes precedence over
+a missing fact or malformed argument. Preserve both available errors.
 
 CompileArgs and CompileJSONArgs each accept zero or one final guard.
 Omission permits ordinary binding. One WithArgsFinalGuard or

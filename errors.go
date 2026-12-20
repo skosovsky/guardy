@@ -129,7 +129,10 @@ func (e *RetryError) Error() string {
 	return ErrRetryRequested.Error()
 }
 
-// Unwrap preserves ErrRetryRequested and any original binding error.
+// Is identifies a retry even when a caller supplied a custom cause.
+func (*RetryError) Is(target error) bool { return target == ErrRetryRequested }
+
+// Unwrap preserves the diagnostic cause or falls back to ErrRetryRequested.
 func (e *RetryError) Unwrap() error {
 	if e != nil && e.Failure.Cause != nil {
 		return e.Failure.Cause
