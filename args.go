@@ -95,8 +95,8 @@ func CompileArgs[T any](raw *Pipeline[string], opts ...ArgsOption[T]) (*ArgsPipe
 		raw:        raw,
 		shape:      nil,
 		final:      nil,
-		decode:     func(s string, v *T) error { return jsondoc.Bind(s, v) },
-		encode:     func(v T) (string, error) { b, err := json.Marshal(v); return string(b), err },
+		decode:     decodeDefaultArgs[T],
+		encode:     encodeDefaultArgs[T],
 		finalCount: 0,
 		identity:   raw.name,
 	}
@@ -312,3 +312,38 @@ func bindRejection[T any](payload GuardedArgs[T], rep *Report, cause error) (Gua
 	}
 	return payload, outer
 }
+
+// The standard library can inspect a user-defined JSON error before returning
+// it to Guardy. Keep recovery local to the default codec.
+func decodeDefaultArgs[T any](input string, dst *T) error {
+	return defaultJSONCall(func() error { return jsondoc.Bind(input, dst) })
+}
+
+func encodeDefaultArgs[T any](value T) (string, error) {
+	var data []byte
+	err := defaultJSONCall(func() error {
+		var marshalErr error
+		data, marshalErr = json.Marshal(value)
+		return marshalErr
+	})
+	return string(data), err
+}
+
+func defaultJSONCall(call func() error) (err error) {
+	completed := false
+	defer func() {
+		if !completed {
+			cause, _ := recover().(error)
+			err = &defaultJSONPanicError{cause: cause}
+		}
+	}()
+	err = call()
+	completed = true
+	return err
+}
+
+type defaultJSONPanicError struct{ cause error }
+
+func (*defaultJSONPanicError) Error() string        { return "guardy: default JSON codec panicked" }
+func (e *defaultJSONPanicError) Unwrap() error      { return e.cause }
+func (*defaultJSONPanicError) Is(target error) bool { return target == ErrValidatorFailed }

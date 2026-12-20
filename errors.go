@@ -41,7 +41,7 @@ func cancellationOnly(err error, stop *parallelStopError) bool {
 	// The category marker is not an independent failure of this sibling check.
 	//nolint:errorlint // Inspect this node only; errors.As could skip independent joined causes.
 	switch fault := err.(type) {
-	case *ValidatorPanicError:
+	case *ValidatorPanicError, *defaultJSONPanicError:
 		// Panic is an independent failure even if its value unwraps to cancellation.
 		return false
 	case *ValidatorFaultError:

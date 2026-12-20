@@ -501,8 +501,12 @@ and free of input alias mutation or irreversible validation side effects.
 
 A nil error pointer inside a non-nil callback error is a system fault. This
 includes validator results, recovered error values, scope factories, argument
-codecs and post-bind hooks. Guardy retains type and identity for errors.As and
-errors.Is without calling methods on that pointer. A sibling deadline remains
+codecs and post-bind hooks. Once Guardy receives a cause, it retains type and identity for errors.As
+and errors.Is without calling methods on that pointer. During standard JSON
+binding and encoding, encoding/json may inspect a custom method's error before
+it returns to Guardy. If it panics, the default argument codec reports a
+system fault and preserves the available error-valued panic. An error consumed
+inside encoding/json may no longer be available. A sibling deadline remains
 visible. Completed observations survive, and argument dispatch stops before
 approval or execution.
 
@@ -515,7 +519,7 @@ not format the panic value. `ValidatorPanicError.PanicValue` explicitly exposes 
 original value for trusted operator inspection; an error-valued panic also remains
 in the cause chain. High-level delivery suppresses payload on this fault.
 
-Recovery surrounds Validate only. Pipeline option evaluation, RequiredScope and
+Pipeline recovery surrounds Validate only. The default argument codec separately contains panics in its JSON calls. Pipeline option evaluation, RequiredScope and
 middleware construction callbacks are trusted construction code: their panics
 remain construction panics. Framework scope prechecks, runtime observer and host
 sink callbacks must not panic; their invocations sit outside Validate recovery.

@@ -18,13 +18,17 @@ type PostBindValidator interface {
 func invokePostBind(ctx context.Context, v any) error {
 	value := reflect.ValueOf(v)
 	for value.IsValid() {
+		if value.Kind() == reflect.Interface {
+			value = value.Elem()
+			continue
+		}
 		if value.Kind() == reflect.Pointer && value.IsNil() {
 			return errors.New("guardy: null argument cannot be validated")
 		}
 		if pb, ok := reflect.TypeAssert[PostBindValidator](value); ok {
 			return pb.ValidatePostBind(ctx)
 		}
-		if value.Kind() != reflect.Pointer && value.Kind() != reflect.Interface {
+		if value.Kind() != reflect.Pointer {
 			break
 		}
 		value = value.Elem()
