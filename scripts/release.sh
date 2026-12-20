@@ -236,7 +236,10 @@ notice() {
   fi
 }
 current_version() {
-  local saved=$version
+  local saved=$version ref oid
+  while IFS=' ' read -r ref oid; do
+    if git show-ref --verify --quiet "$ref"; then fail "local tag collision: $ref"; fi
+  done < "$active/refs"
   [[ $(destination) == "$remote" ]] || fail 'destination changed'
   check_url "$repo"; check_url "$checkout"
   next_version
@@ -254,6 +257,14 @@ verify_candidate() {
     put verified "$(receipt)"
   fi
   [[ $(get verified) == "$(receipt)" ]] || fail 'candidate verification mismatch'
+}
+require_resumable() {
+  local status
+  status=$(get status) || fail 'missing publication state; inspect before retry'
+  case "$status" in
+    none|complete) ;;
+    *) fail 'run inspect before resuming an uncertain publication';;
+  esac
 }
 operation=${1:-}
 case "$operation" in
@@ -295,7 +306,7 @@ case "$operation" in
   mkdir -p "$base/history"; mv "$active" "$base/history/$version-$(get candidate)-shell"; exit 0;;
  resume)
   load; clean; main_source
-  [[ $(get status) != unknown && $(get status) != collision ]] || fail 'run inspect before resuming an unknown/colliding publication';;
+  require_resumable;;
  patch|break)
   clean
   [[ -z ${2:-} || "$2" =~ ^[0-9a-f]{40}$ ]] || fail 'RELEASE_SOURCE must be a full commit SHA'
@@ -304,7 +315,7 @@ case "$operation" in
   if [[ -e "$active" || -L "$active" ]]; then
     load
     [[ "$source" == "$requested" && "$kind" == "$operation" ]] || fail 'finish or resume the existing candidate first'
-    [[ $(get status) != unknown && $(get status) != collision ]] || fail 'run inspect before retry'
+    require_resumable
   else
     kind="$operation"
     next_version
@@ -391,4 +402,5 @@ if [[ $(get status) != complete ]]; then
   observe || fail 'publication unknown/collision; run inspect'
   [[ $(get status) == complete ]] || fail "publication $(get status); candidate retained"
 fi
+[[ $(get verified) == "$(receipt)" ]] || fail 'delivery observed but candidate verification is missing or changed'
 printf 'Published and verified remote refs for %s (%s). Run release.sh finish to archive the record.\n' "$version" "$(get candidate)"

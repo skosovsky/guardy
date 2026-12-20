@@ -1,12 +1,16 @@
 # Repository verification
 
-Make invokes standard Go commands and golangci-lint directly. Modules are discovered
-from go.mod files, excluding hidden directories and vendor. All commands use
-GOWORK=off. There is no aggregate check target or tool version validation target.
+Make uses Python 3.9+ to inventory Go tests, invoke tools and check their
+results. Discovery covers every go.mod except hidden and vendor trees.
+Commands use GOWORK=off. Install govulncheck v1.11.0 with the project Go
+toolchain before running unit tests. The offline scanner fixture uses a
+synthetic vulnerability database.
 
 | Command | Scope |
 |---|---|
 | `make modules` | List all discovered development modules. |
+| `make matrix` | Run modules, lint, test, test-integration, test-e2e, test-live, vuln, cover, fuzz and bench in order. |
+| `make vuln` | Check govulncheck v1.11.0, public database timestamp and findings in every module. |
 | `make test` | Fresh ordinary race tests across all modules. |
 | `make test-integration` | Files with integration build tag; execute TestIntegration… functions only. |
 | `make test-e2e` | Files with e2e build tag; execute TestE2E… functions only. |
@@ -25,9 +29,13 @@ GOWORK=off go test -race -tags=integration -run '^TestIntegration' ./...
 GOWORK=off go test -race -tags=e2e -run '^TestE2E' ./...
 ```
 
-Recipes use tools from PATH and explicitly propagate command failures.
-Tool versions are pinned in CI, not enforced by Make. CI and source release gates
-run lint, fresh unit tests, integration and e2e sequentially.
+The runner reports selected and excluded tests, JSON events including
+skip reasons, and exit codes. Tests hidden by an unsupported build profile,
+missing results and newly tagged tests outside their filter fail the check.
+Set `RELEASE_GATE=1` for release checks to reject skipped tests and require
+the public vulnerability database. Check live authorization before running
+the matrix. See the [release runbook](release/runbook.md) for the separate
+source and candidate checks.
 
 ## Guardy modules and prerequisites
 
@@ -49,15 +57,15 @@ a temporary module proxy plus a real downstream semantic consumer. Published pee
 checks reject replacements and version drift. Internal candidate versions are
 computed from the fixture, not duplicated in that peer manifest.
 
-Required tools are Bash, Git, Make, Go and a C toolchain for race tests; lint requires
-golangci-lint. Integration tooling additionally needs network access for pinned
+Install Bash, Git, GNU Make, Python 3.9+, Go, a C toolchain for race tests,
+govulncheck and golangci-lint. Integration tooling additionally needs network access for pinned
 peer Git revisions and Go dependencies. Missing prerequisites fail, never skip.
-Guardy needs no PDF runtime, Python, database or Docker daemon for its test suites.
+The tests require no database server or Docker daemon.
 Docker can be used to reproduce Linux checks from macOS.
 
 CI pins Go 1.27.2 and golangci-lint 2.14.0, downloads dependencies and caches sums
 for every discovered module, then runs lint/unit/integration/e2e sequentially on
-Linux and macOS. Make uses tools from PATH without installing or validating versions.
+Linux and macOS. Make resolves tools from PATH and verifies the scanner version.
 All modules, including examples and tooling, participate in release discovery.
 
 The lint baseline comes from ragy commit 91e3ff2cdc87c49b5ad9d1cf0afa23d35832521e.

@@ -93,7 +93,9 @@ def inventory(state):
 def archive(proxy, root, name, version):
     for file in (Path("LICENSE"), root / "LICENSE", root / "go.mod"):
         require(not file.is_symlink(), f"symlinked release input: {file}")
-    base = proxy / name / "@v"
+    # Go module.EscapePath encodes uppercase ASCII only in the proxy path.
+    escaped = re.sub("[A-Z]", lambda m: "!" + m[0].lower(), name)
+    base = proxy / escaped / "@v"
     base.mkdir(parents=True)
     (base / "list").write_text(version + "\n")
     (base / (version + ".info")).write_text(json.dumps({"Version": version, "Time": "2000-01-01T00:00:00Z"}))
@@ -123,6 +125,7 @@ def archive(proxy, root, name, version):
 
 def prepare_manifests(modules, version, write):
     # Validate the exact development graph before running any source gates.
+    main = next(iter(modules))
     for root, data in modules.values():
         changes = []
         for replacement in data.get("Replace") or []:
@@ -134,7 +137,9 @@ def prepare_manifests(modules, version, write):
             suffix = "@" + old["Version"] if old.get("Version") else ""
             changes.append("-dropreplace=" + name + suffix)
         for req in data.get("Require") or []:
-            if req["Path"] in modules:
+            path = req["Path"]
+            if path == main or path.startswith(main + "/"):
+                require(path in modules, f"{root}: unknown internal dependency: {path}")
                 changes.append("-require=" + req["Path"] + "@" + version)
         if write and changes:
             subprocess.run(["go", "mod", "edit", *changes], cwd=root, check=True)

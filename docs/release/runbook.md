@@ -61,7 +61,8 @@ Use make release-inspect after a lost response. Unknown, partial and colliding
 refs require reconciliation. Never force a push or bump again. With no delivery,
 make release-resume checks the same destination, version, source, candidate,
 inventory and verification receipt. Missing pre-push verification requires a
-fresh gate. Valid evidence avoids another live run. Changed identities block
+fresh gate. Valid evidence avoids another live run. Missing status requires inspection. Missing verification after delivery blocks
+resume and finish even when all refs are present. Changed identities block
 publication. After delivery, main may have advanced if it contains source.
 Only make release-finish archives a verified complete publication.
 

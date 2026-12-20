@@ -40,6 +40,22 @@ class CheckTest(unittest.TestCase):
         finally:
             os.chdir(cwd)
 
+    def test_escaped_module(self):
+        self.write("Widget/go.mod", "module example.invalid/fixture/Widget\n\ngo 1.27.1\n")
+        self.write("Widget/api.go", "package widget\n")
+        archive = runpy.run_path("scripts/release_graph.py")["archive"]
+        cwd = Path.cwd()
+        try:
+            os.chdir(self.root)
+            archive(Path("proxy"), Path("Widget"), "example.invalid/fixture/Widget", "v0.1.0")
+        finally:
+            os.chdir(cwd)
+        env = dict(os.environ, GOWORK="off", GOMODCACHE=str(self.root / "cache"),
+                   GOPROXY=(self.root / "proxy").as_uri(), GOFLAGS="-modcacherw",
+                   GONOPROXY="none", GONOSUMDB="example.invalid/fixture")
+        subprocess.run(["go", "mod", "download", "example.invalid/fixture/Widget@v0.1.0"],
+                       cwd=self.root, env=env, check=True)
+
     def test_unsafe_license(self):
         self.write("widget/go.mod", "module example.invalid/widget\n\ngo 1.27.1\n")
         with tempfile.TemporaryDirectory() as outside:

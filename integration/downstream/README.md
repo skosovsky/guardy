@@ -93,7 +93,7 @@ Run `make test-integration` for real argument/producer boundary contracts and
 `make test-e2e` for complete host recipes. Go tooling integration tests also execute
 both suites against the exact peer source revisions and published versions in
 `conformance.json`, using isolated consumers with GOWORK=off. Missing dependencies
-fail the selected tests. No sibling checkout or Python script is needed.
+fail the selected tests. The Make runner requires Python 3.9+. It needs no sibling checkout.
 
 Main's go.mod uses development replacements for guardy and jsonschema; external
 peers stay pinned. The published-peer fixture removes development replacements in

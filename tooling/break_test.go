@@ -201,3 +201,85 @@ func TestMakeReleaseEntry(t *testing.T) {
 		t.Fatal(defaultTarget)
 	}
 }
+
+func TestReleaseRejectsLateLocalTag(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	f := newReleaseFixture(t)
+	if out, err := f.answer(t, "n", "patch"); err == nil || !strings.Contains(out, "aborted") {
+		t.Fatal(out)
+	}
+	command(t, f.repo, nil, "git", "update-ref", "refs/tags/packages/test/v0.0.1", "HEAD^")
+
+	// Act.
+	out, err := f.invoke(t, "resume")
+
+	// Assert.
+	if err == nil || !strings.Contains(out, "local tag collision") || f.refs(t) != f.initialRefs {
+		t.Fatal(out)
+	}
+}
+
+func TestReleaseRequiresDeliveredReceipt(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	f := newReleaseFixture(t)
+	if out, err := f.invoke(t, "patch"); err != nil {
+		t.Fatal(out)
+	}
+	before := f.refs(t)
+	if err := os.Rename(f.record("verified"), f.record("lost")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act and assert. Remote delivery alone cannot certify verification.
+	for _, op := range []string{"resume", "finish"} {
+		if out, err := f.invoke(
+			t,
+			op,
+		); err == nil || f.refs(t) != before ||
+			strings.Contains(out, "Published and verified") {
+			t.Fatal(op, out)
+		}
+	}
+}
+
+func TestReleaseUnknownDependency(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	f := newReleaseFixture(t)
+	file := filepath.Join(f.repo, "go.mod")
+	write(t, file, append(read(t, file), []byte("\nrequire example.invalid/fixture/missing v0.0.1\n")...))
+	f.source = f.commit(t)
+
+	// Act.
+	out, err := f.invoke(t, "patch", f.source)
+
+	// Assert.
+	if err == nil || !strings.Contains(out, "fixture/missing") || f.refs(t) != f.initialRefs {
+		t.Fatal(out)
+	}
+	if _, err = os.Stat(f.record("")); !os.IsNotExist(err) {
+		t.Fatal("unknown dependency passed preflight")
+	}
+}
+
+func TestReleaseMissingStatus(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	f := newReleaseFixture(t)
+	if out, err := f.answer(t, "n", "patch"); err == nil || !strings.Contains(out, "aborted") {
+		t.Fatal(out)
+	}
+	if err := os.Rename(f.record("status"), f.record("lost")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act.
+	out, err := f.answer(t, "n", "resume")
+
+	// Assert.
+	if err == nil || strings.Contains(out, "Destination:") || f.refs(t) != f.initialRefs {
+		t.Fatal(out)
+	}
+}
