@@ -1,5 +1,19 @@
 export GOWORK := off
-MODULES := $(sort $(patsubst ./%,%,$(shell find . -type d \( -name '.*' ! -name '.' -o -name vendor \) -prune -o -type f -name go.mod -exec dirname {} \;)))
+# GNU Make 3.81 discards the exit status of $(shell ...).
+manifests := $(shell find . -type d \( -name '.*' ! -name '.' -o -name vendor \) -prune -o -type f -name go.mod -print || echo FAILED)
+ifneq ($(filter FAILED,$(manifests)),)
+$(error module discovery failed)
+endif
+MODULES := $(sort $(patsubst ./%,%,$(patsubst %/go.mod,%,$(manifests))))
+ifeq ($(strip $(MODULES)),)
+$(error empty module inventory)
+endif
+ifdef RELEASE_EXPECTED_MODULES
+ifneq ($(MODULES),$(RELEASE_EXPECTED_MODULES))
+$(error module inventory changed)
+endif
+unexport RELEASE_EXPECTED_MODULES
+endif
 
 .PHONY: test test-integration test-e2e test-live cover bench fuzz
 .PHONY: lint fix modules

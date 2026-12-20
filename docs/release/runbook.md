@@ -29,7 +29,10 @@ Allow for a second live run on the candidate. Use authorized test resources only
 
 Make matrix runs the same sequence. Check test discovery, excluded names, JSON
 events, skip reasons and exit codes. A tagged suite outside its filter fails.
-An empty group requires inspection of the inventory. CI runs lint, unit,
+An empty group requires inspection of the inventory.
+Module discovery must succeed in every Make invocation. Each candidate target
+compares the discovered modules with the saved inventory before execution.
+A failed scan or mismatch stops verification before a receipt or prompt. CI runs lint, unit,
 integration and e2e. The release also requires the other checks above.
 
 Verify HEAD, tracked files and index again. Use make release RELEASE_SOURCE=<SHA>

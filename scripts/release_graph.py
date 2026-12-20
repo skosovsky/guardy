@@ -221,6 +221,7 @@ def verify_archives(modules, scratch, main, version):
 
 def matrix(state):
     os.environ["RELEASE_GATE"] = "1"
+    os.environ["RELEASE_EXPECTED_MODULES"] = " ".join((state / "modules").read_text().splitlines())
     candidate = (state / "candidate").read_text().strip()
 
     def unchanged():

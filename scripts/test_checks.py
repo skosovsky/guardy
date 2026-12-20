@@ -85,6 +85,18 @@ class CheckTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("TestMissing", result.stdout)
 
+    def test_partial_inventory(self):
+        self.write("nested/go.mod", "module example.invalid/nested\n\ngo 1.27.1\n")
+        path = str(self.root) + os.pathsep + os.environ["PATH"]
+        for status, message in [(1, "module discovery failed"), (0, "module inventory changed")]:
+            self.write("find", f"#!/bin/sh\necho ./go.mod\nexit {status}\n")
+            (self.root / "find").chmod(0o700)
+            for target in ("modules", "test-live"):
+                with self.subTest(status=status, target=target):
+                    result = self.make(target, PATH=path, RELEASE_EXPECTED_MODULES=". nested")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stdout)
+
     def test_skip(self):
         self.write("main_test.go", 'package main\nimport "testing"\nfunc TestSkip(t *testing.T){t.Skip("offline fixture")}\n')
         result = self.make("test")
