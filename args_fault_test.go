@@ -381,7 +381,7 @@ func testArgumentBindEvidence(t *testing.T, stage, mode string) {
 	// Arrange.
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	cause, failure := bindEvidenceCause(ctx, mode)
+	cause, callbackErr := bindEvidenceCause(ctx, mode)
 	var trace string
 	step := func(name string) error {
 		trace += name
@@ -391,7 +391,7 @@ func testArgumentBindEvidence(t *testing.T, stage, mode string) {
 		if mode == "cancel" {
 			cancel()
 		}
-		return WithCompletedObservations(failure, &Report{PayloadKind: PayloadInternalControlSignal})
+		return WithCompletedObservations(callbackErr, &Report{PayloadKind: PayloadInternalControlSignal})
 	}
 	codec := WithArgsCodec(func(input string, v **faultBindProbe) error {
 		value := &faultBindProbe{after: func() error { return step("bind") }}
