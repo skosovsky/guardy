@@ -1,3 +1,17 @@
+# Upgrading from v0.14.3
+
+[Guardy v0.14.3 → v0.15.0 migration notice](docs/releases/v0.15.0/NOTICE.md) covers installation, offline rehearsal and rollback. Suspend
+dispatch while moving stored histories and pending operations. Reconcile
+effects with their destination before resuming. A restored snapshot
+cannot undo a delivery.
+
+In v0.14.3, unwrapping a `*guardy.BlockError` or `*guardy.RetryError`
+returned its sentinel. In v0.15.0 it returns `Failure.Cause` when present.
+Replace direct comparisons of the unwrapped value with `errors.Is` checks
+for `guardy.ErrBlocked` or `guardy.ErrRetryRequested`. You can also match
+the cause. Before scheduling any correction, check cancellation and use
+the boundary's final disposition.
+
 # Schema and redaction types in v0.15.0
 
 Replace `jsonschema.Option` with `ext.Option` from

@@ -1,5 +1,7 @@
 # Guardy
 
+[Guardy v0.14.3 → v0.15.0 migration notice](docs/releases/v0.15.0/NOTICE.md)
+
 [Go reference](https://pkg.go.dev/github.com/skosovsky/guardy)
 
 Guardy validates, transforms and controls delivery of caller-owned values through

@@ -1,5 +1,7 @@
 # Releasing Guardy
 
+[Guardy v0.14.3 → v0.15.0 migration notice](../releases/v0.15.0/NOTICE.md)
+
 Use Bash, Git, GNU Make, Python 3.9+, Go 1.27.5+, golangci-lint 2.16.0 and govulncheck v1.11.0.
 Install the scanner with the project toolchain using
 `go install golang.org/x/vuln/cmd/govulncheck@v1.11.0`.
