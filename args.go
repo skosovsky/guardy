@@ -153,16 +153,21 @@ func (p *ArgsPipeline[T]) RequiredScopeKeys() []string {
 	return scopeRequirementKeys(p.RequiredScope())
 }
 
-// Validate exposes approved arguments only on success. Keep Raw and reports private.
-// It runs raw validation before decoding into T.
-// Cancellation is checked before/after each codec and post-bind callback and outranks
-// correction. Wrapped cancellation causes remain accessible through [errors.Is].
-func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, raw string) (GuardedArgs[T], error) {
+func (p *ArgsPipeline[T]) diagnostics(raw string) GuardedArgs[T] {
 	var payload GuardedArgs[T]
 	payload.Raw = raw
 	if p != nil {
 		payload.ConfigurationID = p.identity
 	}
+	return payload
+}
+
+// Validate exposes approved arguments only on success. Keep Raw and reports private.
+// It runs raw validation before decoding into T.
+// Cancellation is checked before/after each codec and post-bind callback and outranks
+// correction. Wrapped cancellation causes remain accessible through [errors.Is].
+func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, raw string) (GuardedArgs[T], error) {
+	payload := p.diagnostics(raw)
 	if p == nil || p.raw == nil {
 		return argsFault(payload, errArgsPipelineNil)
 	}

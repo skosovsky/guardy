@@ -32,8 +32,7 @@ func WrapArgs[Req, Res any](
 		scope, scopeErr := scopeFactory.scope(ctx)
 		if scopeErr != nil {
 			var zero Res
-			var payload GuardedArgs[Req]
-			payload.ConfigurationID = p.identity
+			payload := p.diagnostics("")
 			payload, fault := argsFault(payload, scopeErr)
 			return zero, payload, fault
 		}
@@ -64,8 +63,7 @@ func WrapGuardedArgs[Req, Res any](
 		scope, scopeErr := scopeFactory.scope(ctx)
 		if scopeErr != nil {
 			var zero Res
-			var payload GuardedArgs[Req]
-			payload.ConfigurationID = p.identity
+			payload := p.diagnostics("")
 			payload, fault := argsFault(payload, scopeErr)
 			return zero, payload, fault
 		}

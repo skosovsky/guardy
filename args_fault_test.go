@@ -356,6 +356,7 @@ func TestArgumentAttestedFailure(t *testing.T) {
 
 type faultBindProbe struct {
 	faultArgs
+
 	after func() error
 }
 
