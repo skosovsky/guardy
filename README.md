@@ -152,7 +152,11 @@ for actual argument/handler/context/persistence/export/delivery fixtures.
 - `CompileArgs[T]` and `CompileJSONArgs` produce typed/dynamic canonical argument
   boundaries. Dispatch approved sanitized arguments, not a local re-decode of raw
   input. Final guards check canonical output after mutation; `ShapeProvider` and
-  JSON metadata describe shapes, not enforcement. See [examples/agent_tool_args](examples/agent_tool_args/main.go).
+  `JSONArgsMetadata` describe shapes only. In core, omit the final option or
+  install it once. Combine checks in one read-only
+  `guardy.WithSequential(schemaRule, policyRule)` pipeline. Pass that pipeline
+  positionally to `downstream.NewArgsBinder` or `NewJSONArgsBinder` without
+  another final option. See [examples/agent_tool_args](examples/agent_tool_args/main.go).
 - Optional `build.CompileStringGuard` compiles a `GuardSpec`. JSON-schema injection
   uses `build.WithJSONSchema`; it does not put an engine in core.
 - `CompileBoundaryProfile` records declared coverage only. It cannot inspect or

@@ -551,3 +551,21 @@ func checkIntegrationFinalChecksAfterMutations(t *testing.T, kind string) {
 		t.Fatalf("calls=%d approvals=%d", calls, approvals)
 	}
 }
+
+func TestIntegrationBinderRejectsAdditionalFinal(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	raw := g.MustNewPipeline[string]()
+	scope := func(context.Context) (g.ExecutionScope, error) { panic("scope resolved while compiling") }
+	for _, extra := range []*g.Pipeline[string]{raw, nil} {
+		// Act.
+		binder, err := d.NewArgsBinder[sampleArgs](raw, raw, scope, g.WithArgsFinalGuard[sampleArgs](extra))
+		// Assert.
+		var cfg *g.ConfigurationError
+		var mapped *toolsy.ToolError
+		if binder != nil || !errors.As(err, &mapped) || !errors.Is(err, g.ErrConfiguration) || !errors.As(err, &cfg) ||
+			cfg.Component != "args" || cfg.Field != "final" || cfg.Code != "duplicate" {
+			t.Fatalf("unexpected binder result: %v", err)
+		}
+	}
+}

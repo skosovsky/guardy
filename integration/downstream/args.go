@@ -41,7 +41,8 @@ func MapArgsError(err error) *toolsy.ToolError {
 }
 
 // NewArgsBinder builds a typed tool binder. Both pipelines are required; final
-// must be read-only. Options configure binding/codecs, but cannot remove final.
+// must be read-only. Pass final only positionally. Adding WithArgsFinalGuard
+// through options is a duplicate configuration error.
 // The actual tool manifest schema is also enforced on final canonical bytes.
 // Scope is refreshed per invocation. Host policy/ArgValidator must not mutate
 // approved arguments; approval/resume requires revalidation by the host.

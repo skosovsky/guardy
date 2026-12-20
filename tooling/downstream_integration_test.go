@@ -56,21 +56,26 @@ func TestIntegrationDownstreamSelections(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"sources", "published"} {
+	for _, mode := range []string{"sources", "local", "published"} {
 		t.Run(mode, func(t *testing.T) { checkIntegrationDownstreamSelections(t, mode, root, selection) })
 	}
 }
 
 func checkIntegrationDownstreamSelections(t *testing.T, mode string, root string, selection peerSelection) {
 	t.Helper()
-	target := filepath.Join(t.TempDir(), "consumer")
-	copyTree(t, filepath.Join(root, "integration/downstream"), target)
-	env := []string{"GOENV=off", "GOFLAGS=", "GOWORK=off"}
-	ownSource := ""
-	if mode == "sources" {
-		ownSource = sourceSnapshot(t, root)
+	env := []string{
+		"GOENV=off",
+		"GOFLAGS=-modcacherw",
+		"GOWORK=off",
+		"GOMODCACHE=" + filepath.Join(t.TempDir(), "modules"),
 	}
-	configureOwnDependencies(t, target, ownSource, env)
+	if mode == "published" {
+		checkHistoricalDownstream(t, env)
+		return
+	}
+	source := sourceSnapshot(t, root)
+	target := filepath.Join(source, "integration/downstream")
+	configureOwnDependencies(t, target, source, env)
 	if mode == "sources" {
 		for name, peer := range selection.Sources {
 			checkout := filepath.Join(t.TempDir(), name)
@@ -86,33 +91,103 @@ func checkIntegrationDownstreamSelections(t *testing.T, mode string, root string
 			command(t, target, env, "go", "mod", "edit", "-replace="+data.Module.Mod.Path+"="+checkout)
 			t.Logf("source %s %s", name, peer.Revision)
 		}
-	} else if err := validatePublishedSelection(read(t, filepath.Join(target, "go.mod")), selection.Published); err != nil {
+	}
+	command(t, target, env, "go", "mod", "download", "all")
+	graph := command(t, target, env, "go", "list", "-m", "-json", "all")
+	t.Log(graph)
+	checkLocalSelection(t, target, source, env)
+	if mode == "local" {
+		checkPeerVersions(t, target, env, selection.Published)
+	}
+	runDownstream(t, target, env, true)
+}
+
+func checkHistoricalDownstream(t *testing.T, env []string) {
+	t.Helper()
+	// Use the original module's source, tests and dependency pins as a single historical control.
+	target := t.TempDir()
+	env = append(env, "GONOSUMDB=", "GOPRIVATE=", "GOSUMDB=sum.golang.org", "GOPROXY=https://proxy.golang.org")
+	data := command(
+		t,
+		target,
+		env,
+		"go",
+		"mod",
+		"download",
+		"-json",
+		"github.com/skosovsky/guardy/integration/downstream@v0.14.3",
+	)
+	var published struct {
+		Dir string `json:"Dir"`
+		Sum string `json:"Sum"`
+	}
+	if err := json.Unmarshal([]byte(data), &published); err != nil {
 		t.Fatal(err)
 	}
-	// Act: both tagged suites must exercise real tool execution and producer lifecycles.
-	command(t, target, env, "go", "mod", "download")
-	graph := command(t, target, env, "go", "list", "-m", "-json", "all")
-	if mode == "published" && strings.Contains(graph, `"Replace"`) {
-		t.Fatal("published graph has replacements")
+	if published.Dir == "" || published.Sum != "h1:yiTYYLb/tt8GnTu3aWQAqrtIneUitN+WhCvnyFEPB88=" {
+		t.Fatal("unexpected downstream v0.14.3 archive")
 	}
-	t.Log(graph)
+	copyTree(t, published.Dir, target)
+	expected := map[string]string{
+		"github.com/skosovsky/guardy":                "v0.14.3",
+		"github.com/skosovsky/guardy/ext/jsonschema": "v0.14.3",
+		"github.com/skosovsky/prompty":               "v0.15.0",
+		"github.com/skosovsky/toolsy":                "v0.18.0",
+	}
+	if err := validatePublishedSelection(read(t, filepath.Join(target, "go.mod")), expected); err != nil {
+		t.Fatal(err)
+	}
+	command(t, target, env, "go", "mod", "download", "all")
+	checkPeerVersions(t, target, env, expected)
+	runDownstream(t, target, env, false)
+}
+
+func checkPeerVersions(t *testing.T, target string, env []string, expected map[string]string) {
+	t.Helper()
+	for path, version := range expected {
+		actual := command(t, target, env, "go", "list", "-m", "-f", "{{.Version}}{{if .Replace}} replaced{{end}}", path)
+		if actual != version {
+			t.Fatalf("%s resolved to %q, want %q", path, actual, version)
+		}
+		t.Log(path, actual)
+	}
+}
+
+func checkLocalSelection(t *testing.T, target, source string, env []string) {
+	t.Helper()
+	graph := command(t, target, env, "go", "list", "-m", "-f", "{{.Path}} {{.Dir}}", "all")
+	for line := range strings.SplitSeq(graph, "\n") {
+		name, dir, _ := strings.Cut(line, " ")
+		if isOwnModule(name) {
+			want := filepath.Join(source, strings.TrimPrefix(name, "github.com/skosovsky/guardy"))
+			if dir != want {
+				t.Fatalf("wrong local module %s: %s, want %s", name, dir, want)
+			}
+		}
+	}
+}
+
+func runDownstream(t *testing.T, target string, env []string, current bool) {
+	t.Helper()
 	// Assert: failures propagate; ordinary unit/example tests do not replace these suites.
-	t.Log(
-		command(
-			t,
-			target,
-			env,
-			"go",
-			"test",
-			"-mod=readonly",
-			"-race",
-			"-count=1",
-			"-tags=integration,e2e",
-			"-run=^Test(Integration|E2E)",
-			"-v",
-			"./...",
-		),
+	output := command(
+		t,
+		target,
+		env,
+		"go",
+		"test",
+		"-mod=readonly",
+		"-race",
+		"-count=1",
+		"-tags=integration,e2e",
+		"-run=^Test(Integration|E2E)",
+		"-v",
+		"./...",
 	)
+	t.Log(output)
+	if current && !strings.Contains(output, "--- PASS: TestIntegrationBinderRejectsAdditionalFinal ") {
+		t.Fatal("current binder test missing")
+	}
 }
 
 // Derive development replacements from the consumer manifest, not an inventory list.
@@ -128,9 +203,7 @@ func configureOwnDependencies(t *testing.T, target, source string, env []string)
 			continue
 		}
 		command(t, target, env, "go", "mod", "edit", "-dropreplace="+path)
-		if source != "" {
-			relative := strings.TrimPrefix(strings.TrimPrefix(path, "github.com/skosovsky/guardy"), "/")
-			command(t, target, env, "go", "mod", "edit", "-replace="+path+"="+filepath.Join(source, relative))
-		}
+		relative := strings.TrimPrefix(strings.TrimPrefix(path, "github.com/skosovsky/guardy"), "/")
+		command(t, target, env, "go", "mod", "edit", "-replace="+path+"="+filepath.Join(source, relative))
 	}
 }

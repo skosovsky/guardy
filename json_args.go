@@ -51,20 +51,27 @@ type GuardedJSONArgs struct {
 // JSONArgsPipeline validates raw JSON and keeps the sanitized raw payload,
 // decoded object, schema identity, and decision in one boundary value.
 type JSONArgsPipeline struct {
-	raw          *Pipeline[string]
-	checker      JSONArgsValidator
-	metadata     *JSONArgsMetadata
-	final        *Pipeline[string]
-	requireFinal bool
-	identity     string
+	raw        *Pipeline[string]
+	checker    JSONArgsValidator
+	metadata   *JSONArgsMetadata
+	final      *Pipeline[string]
+	finalCount int
+	identity   string
 }
 
 // JSONArgsOption declares final checking and configuration identity.
 type JSONArgsOption func(*JSONArgsPipeline)
 
 // WithJSONArgsFinalGuard requires final schema/policy checks on canonical bytes.
+// Install at most once, including through composed options. Combine multiple
+// read-only checks in one [WithSequential] pipeline. A single nil is invalid.
 func WithJSONArgsFinalGuard(final *Pipeline[string]) JSONArgsOption {
-	return func(p *JSONArgsPipeline) { p.final = final; p.requireFinal = true }
+	return func(p *JSONArgsPipeline) {
+		p.finalCount++
+		if p.finalCount == 1 {
+			p.final = final
+		}
+	}
 }
 
 // WithJSONArgsMetadata attaches identity and shape only; it does not install a checker.
@@ -90,20 +97,23 @@ func CompileJSONArgs(
 		return nil, configurationError("json_args", "checker", "required")
 	}
 	p := &JSONArgsPipeline{
-		raw:          raw,
-		checker:      checker,
-		metadata:     nil,
-		final:        nil,
-		requireFinal: false,
-		identity:     raw.name,
+		raw:        raw,
+		checker:    checker,
+		metadata:   nil,
+		final:      nil,
+		finalCount: 0,
+		identity:   raw.name,
 	}
 	for i, opt := range opts {
 		if opt == nil {
 			return nil, configurationError("json_args", fmt.Sprintf("options[%d]", i), "required")
 		}
 		opt(p)
+		if p.finalCount > 1 {
+			return nil, configurationError("json_args", "final", "duplicate")
+		}
 	}
-	if p.requireFinal && p.final == nil {
+	if p.finalCount == 1 && p.final == nil {
 		return nil, configurationError("json_args", "final", "required")
 	}
 	return p, nil

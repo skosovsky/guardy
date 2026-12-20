@@ -1,3 +1,25 @@
+# Final argument checks in v0.15.0
+
+Replace repeated `WithArgsFinalGuard` or `WithJSONArgsFinalGuard` options
+with one read-only pipeline. Previously the last option could silently
+replace an earlier check. Repetition now fails compilation with
+`ConfigurationError` on field `final`, code `duplicate`, even if either
+value is nil. One nil gives `required`. The Must variants panic on both.
+Core still supports omitting the option. A change to canonical bytes during
+the final check is a system fault. `ShapeProvider` and `JSONArgsMetadata`
+only describe the shape.
+
+```go
+final, err := guardy.NewPipeline(guardy.WithSequential(schemaRule, policyRule))
+if err != nil { return err }
+binder, err := downstream.NewArgsBinder[Request](raw, final, facts)
+if err != nil { return err }
+spec.ArgsBinder = binder
+```
+
+Both downstream binders require the positional final pipeline. Remove any
+additional final option from binder calls, including composed options.
+
 # Optional downstream composition
 
 Install `github.com/skosovsky/guardy/integration/downstream` separately. Existing

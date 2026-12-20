@@ -53,8 +53,9 @@ No live provider calls currently exist. Benchmarks and fuzz campaigns are separa
 Make dispatch and Bash release recovery against disposable bare repositories.
 Integration tests retain exact source peer revisions and published peer selections
 from downstream/conformance.json, and verify all discovered candidate modules via
-a temporary module proxy plus a real downstream semantic consumer. Published peer
-checks reject replacements and version drift. Internal candidate versions are
+a temporary module proxy plus a real downstream semantic consumer. The local profile verifies the resolved Guardy directories and
+published peer versions. The historical profile runs the published downstream
+v0.14.3 archive and rejects replacements and version drift. Internal candidate versions are
 computed from the fixture, not duplicated in that peer manifest.
 
 Install Bash, Git, GNU Make, Python 3.9+, Go, a C toolchain for race tests,

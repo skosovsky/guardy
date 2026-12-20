@@ -41,13 +41,13 @@ type GuardedArgs[T any] struct {
 
 // ArgsPipeline validates raw arguments and decodes them into T as one guardy-owned contract.
 type ArgsPipeline[T any] struct {
-	raw          *Pipeline[string]
-	shape        ShapeProvider[T]
-	final        *Pipeline[string]
-	decode       func(string, *T) error
-	encode       func(T) (string, error)
-	requireFinal bool
-	identity     string
+	raw        *Pipeline[string]
+	shape      ShapeProvider[T]
+	final      *Pipeline[string]
+	decode     func(string, *T) error
+	encode     func(T) (string, error)
+	finalCount int
+	identity   string
 }
 
 // WithArgsConfigurationID attaches caller-owned policy/configuration identity.
@@ -58,8 +58,15 @@ func WithArgsConfigurationID[T any](identity string) ArgsOption[T] {
 // WithArgsFinalGuard checks canonical bytes after decode and all post-bind hooks.
 // Providing this option requires a non-nil pipeline; omitting it permits no final checks.
 // This pipeline must be read-only: changing final bytes is a configuration fault.
+// Install at most once, including through composed options. Combine multiple
+// read-only checks in one [WithSequential] pipeline. A single nil is invalid.
 func WithArgsFinalGuard[T any](final *Pipeline[string]) ArgsOption[T] {
-	return func(p *ArgsPipeline[T]) { p.final = final; p.requireFinal = true }
+	return func(p *ArgsPipeline[T]) {
+		p.finalCount++
+		if p.finalCount == 1 {
+			p.final = final
+		}
+	}
 }
 
 // WithArgsCodec installs caller-owned bind/encode functions. Both are required.
@@ -84,24 +91,27 @@ func CompileArgs[T any](raw *Pipeline[string], opts ...ArgsOption[T]) (*ArgsPipe
 		return nil, configurationError("args", "raw", "required")
 	}
 	p := &ArgsPipeline[T]{
-		raw:          raw,
-		shape:        nil,
-		final:        nil,
-		decode:       func(s string, v *T) error { return jsondoc.Bind(s, v) },
-		encode:       func(v T) (string, error) { b, err := json.Marshal(v); return string(b), err },
-		requireFinal: false,
-		identity:     raw.name,
+		raw:        raw,
+		shape:      nil,
+		final:      nil,
+		decode:     func(s string, v *T) error { return jsondoc.Bind(s, v) },
+		encode:     func(v T) (string, error) { b, err := json.Marshal(v); return string(b), err },
+		finalCount: 0,
+		identity:   raw.name,
 	}
 	for i, opt := range opts {
 		if opt == nil {
 			return nil, configurationError("args", fmt.Sprintf("options[%d]", i), "required")
 		}
 		opt(p)
+		if p.finalCount > 1 {
+			return nil, configurationError("args", "final", "duplicate")
+		}
 	}
 	if p.decode == nil || p.encode == nil {
 		return nil, configurationError("args", "codec", "incomplete")
 	}
-	if p.requireFinal && p.final == nil {
+	if p.finalCount == 1 && p.final == nil {
 		return nil, configurationError("args", "final", "required")
 	}
 	return p, nil

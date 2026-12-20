@@ -19,7 +19,10 @@ spec.ArgsBinder = binder
 ```
 
 Use `NewJSONArgsBinder(rawGuard, finalGuard, scopeFactory, checker)` for dynamic
-objects. Final guard is required and must not transform bytes. It runs after all
+objects. Pass finalGuard only as a positional argument. Combine multiple checks
+in one `guardy.WithSequential` pipeline. An extra `WithArgsFinalGuard` fails
+construction with a wrapped `ConfigurationError` (code `duplicate`).
+Final guard is required and must not transform bytes. It runs after all
 binding hooks and canonical encoding. The adapter additionally checks the actual
 `req.Manifest.Parameters`, because custom binding bypasses default schema checks.
 Schema resources must be embedded; fetching remote references is unsupported.
@@ -95,8 +98,10 @@ both suites against the exact peer source revisions and published versions in
 `conformance.json`, using isolated consumers with GOWORK=off. Missing dependencies
 fail the selected tests. The Make runner requires Python 3.9+. It needs no sibling checkout.
 
-Main's go.mod uses development replacements for guardy and jsonschema; external
-peers stay pinned. The published-peer fixture removes development replacements in
-its temporary copy and checks the resolved graph. A separate candidate artifact
+The local and source profiles use an isolated copy of the current Guardy tree.
+The local profile checks resolved published peer versions. The source profile
+checks pinned peer revisions. The historical profile runs the original
+downstream v0.14.3 archive with its own tests and dependencies, without
+replacements. A separate candidate artifact
 fixture runs the same semantic suites against unpublished guardy module ZIPs.
 Neither check publishes production tags or invokes live providers.

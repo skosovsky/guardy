@@ -266,8 +266,17 @@ are invalid, while `{}` is a valid permissive schema. Fallback requires user cha
 Declarative PolicyAttributeDeepEqual uses reflect.DeepEqual without type coercion;
 typed core equality uses Go == and rejects incomparable operands at execution.
 
-Providing WithArgsFinalGuard or WithJSONArgsFinalGuard requires a non-nil read-only
-final pipeline. Omitting the option permits ordinary flows without final checks.
+CompileArgs and CompileJSONArgs each accept zero or one final guard.
+Omission permits ordinary binding. One WithArgsFinalGuard or
+WithJSONArgsFinalGuard requires a non-nil pipeline. A single nil is
+`required`. Any second installation, including inside a composed option
+or involving nil, is `duplicate`. Compilation returns a nil pipeline and
+ConfigurationError (component args or json_args, field final, matching
+ErrConfiguration) before validation, binding, scope lookup or dispatch.
+MustCompileArgs and MustCompileJSONArgs panic on these errors.
+The downstream binders require exactly one positional final pipeline.
+Compose all checks with WithSequential. Changing canonical bytes in the
+final pipeline is a system fault and prevents execution.
 JSONArgsValidator provides executable object checking; JSONArgsMetadata and
 ShapeProvider provide metadata only. A nil built-in validator function is rejected
 at compile time; custom checker internals and rule adequacy remain caller-owned.
