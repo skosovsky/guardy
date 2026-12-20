@@ -63,6 +63,7 @@ func TestIntegrationRealProducerWholeResponseMatrix(t *testing.T) {
 			// Act.
 			result, err := d.ConsumeTextStream(ctx, stream, &sink, textConfig(g.ReleaseWholeResponse))
 			// Assert.
+			checkProducerCause(t, mode, err)
 			want := d.TextRoute(mode)
 			if mode == "unknown" || mode == "eof" || mode == "producer" || mode == "observer" || mode == "finalizer" {
 				want = d.TextProducer
@@ -90,9 +91,9 @@ func TestIntegrationRealProducerWholeResponseMatrix(t *testing.T) {
 			}
 			// Act: the actual handle is single use.
 			var repeat bytes.Buffer
-			_, repeatErr := d.ConsumeTextStream(ctx, stream, &repeat, textConfig(g.ReleaseWholeResponse))
+			again, repeatErr := d.ConsumeTextStream(ctx, stream, &repeat, textConfig(g.ReleaseWholeResponse))
 			// Assert.
-			if repeatErr == nil || repeat.Len() != 0 {
+			if !errors.Is(repeatErr, prompty.ErrStreamConsumed) || again.Route != d.TextProducer || repeat.Len() != 0 {
 				t.Fatal("repeated consumption emitted")
 			}
 		})
@@ -100,7 +101,7 @@ func TestIntegrationRealProducerWholeResponseMatrix(t *testing.T) {
 }
 
 func TestIntegrationSinkFailuresAndProgressivePrefixes(t *testing.T) {
-	for _, cause := range []error{nil, errors.New("sink failed")} {
+	for _, cause := range []error{nil, errors.New("sink failed"), context.Canceled} {
 		// Arrange.
 		sink := &shortSink{cause: cause}
 		stream := textStream(context.Background(), prompty.OutcomeCompleted, nil, nil)
@@ -152,8 +153,8 @@ func TestIntegrationUnsupportedContentAndTerminalProcessor(t *testing.T) {
 	// Act.
 	result, err := d.ConsumeTextStream(context.Background(), stream, &sink, textConfig(g.ReleaseWholeResponse))
 	// Assert.
-	if result.Route != d.TextUnsupported || err == nil || sink.Len() != 0 {
-		t.Fatal("non-text leaked")
+	if result.Route != d.TextUnsupported || !errors.Is(err, prompty.ErrNonTextResponse) || sink.Len() != 0 {
+		t.Fatal("expected unsupported content, typed cause and zero bytes", result, err)
 	}
 	// Arrange: repeated terminal calls cannot flush twice or accept new content.
 	processor, err := g.CompileStream(&sink, textConfig(g.ReleaseWholeResponse))
@@ -186,5 +187,118 @@ func TestIntegrationInvalidConfigurationClosesOwnedProducer(t *testing.T) {
 	// Assert.
 	if err == nil || stream.Status().State != prompty.StreamCanceled || sink.Len() != 0 {
 		t.Fatalf("invalid configuration leaked handle: status=%+v err=%v", stream.Status(), err)
+	}
+}
+
+func checkProducerCause(t *testing.T, mode string, err error) {
+	t.Helper()
+	switch mode {
+	case "incomplete", "refusal", "paused", "tool_calls":
+		if !errors.Is(err, prompty.ErrResponseOutcome) {
+			t.Fatal("outcome cause lost", err)
+		}
+	case "unknown", "eof":
+		if !errors.Is(err, prompty.ErrStreamProtocol) {
+			t.Fatal("protocol cause lost", err)
+		}
+	}
+}
+
+func TestIntegrationLateProducerError(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("after finish")
+	var sink bytes.Buffer
+	reads := 0
+	ctx := t.Context()
+	stream := prompty.NewStream(
+		ctx,
+		prompty.StreamNative,
+		func(context.Context) iter.Seq2[*prompty.ResponseChunk, error] {
+			return func(yield func(*prompty.ResponseChunk, error) bool) {
+				reads++
+				if !yield(
+					&prompty.ResponseChunk{
+						Kind:     prompty.StreamFinish,
+						Outcome:  prompty.OutcomeCompleted,
+						Content:  []prompty.ContentPart{prompty.TextPart{Text: "secret"}},
+						Identity: prompty.StreamIdentity{PartIDs: []string{"p"}},
+					},
+					nil,
+				) {
+					return
+				}
+				if sink.Len() != 0 {
+					t.Fatal("premature delivery")
+				}
+				yield(nil, cause)
+			}
+		},
+	)
+
+	result, err := d.ConsumeTextStream(ctx, stream, &sink, textConfig(g.ReleaseWholeResponse))
+
+	if reads != 1 || !errors.Is(err, cause) || result.Route != d.TextProducer || sink.Len() != 0 ||
+		result.Outcome.ReleasedBytes != 0 {
+		t.Fatal(result, err)
+	}
+}
+
+func TestIntegrationFreshChecksAfterPause(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"approve", "deny", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkResumedStream(t, mode)
+		})
+	}
+}
+
+func checkResumedStream(t *testing.T, mode string) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var sink bytes.Buffer
+	checks := 0
+	cfg := textConfig(g.ReleaseWholeResponse)
+	cfg.Pipeline = g.MustNewPipeline(
+		g.WithSequential(g.ValidatorFunc[string](func(_ context.Context, s string) (string, *g.Report, error) {
+			checks++
+			if mode == "cancel" {
+				cancel()
+			}
+			if mode == "deny" {
+				return s, &g.Report{Action: g.ActionBlock}, nil
+			}
+			return "safe", &g.Report{Action: g.ActionRedact}, nil
+		})),
+	)
+	first := textStream(ctx, prompty.OutcomePaused, nil, nil)
+	paused, err := d.ConsumeTextStream(ctx, first, &sink, cfg)
+	if paused.Route != d.TextPaused || !errors.Is(err, prompty.ErrResponseOutcome) || checks != 0 ||
+		sink.Len() != 0 {
+		t.Fatal("bad pause")
+	}
+	fresh := textStream(ctx, prompty.OutcomeCompleted, nil, nil)
+
+	result, err := d.ConsumeTextStream(ctx, fresh, &sink, cfg)
+
+	if checks != 1 {
+		t.Fatal(checks)
+	}
+	if mode == "approve" {
+		if err != nil || sink.String() != "safe" || result.Route != d.TextCompleted ||
+			result.Outcome.Sequence != 1 {
+			t.Fatal(result, err)
+		}
+		return
+	}
+	if sink.Len() != 0 || result.Outcome.ReleasedBytes != 0 {
+		t.Fatal("unexpected delivery")
+	}
+	if mode == "deny" && (!errors.Is(err, g.ErrBlocked) || result.Route != d.TextDelivery) {
+		t.Fatal("denial", result, err)
+	}
+	if mode == "cancel" && (!errors.Is(err, context.Canceled) || result.Route != d.TextCanceled) {
+		t.Fatal("cancel", result, err)
 	}
 }

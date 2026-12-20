@@ -88,14 +88,45 @@ invocation-local when dispatching concurrently. The example uses synthetic
 non-sensitive data for display. Keep diagnostics and raw secrets out of
 approval prompts and operation identifiers.
 
+## Checked text delivery
+
+For one answer, follow [Example_checkedResponse](response_example_test.go).
+Check Execute's error, a non-nil response and OutcomeCompleted **before**
+Response.StrictText. Then pass the text to Guardy. In prompty v0.17.3,
+GenerateText can return a refused or incomplete fragment. StrictText checks
+content shape only. A classifier alone cannot rule out personal data. Use
+destination-specific rules and keep the original response private.
+
+Both single and streamed recipes require a trusted endpoint that emits only
+final text. When commentary and final output must be distinguished, reject
+the profile before extraction or stream handoff. The pinned API has no
+phase discriminator. The host cannot infer phases from part position.
+
 ## Text streams
 
 ```go
-// stream was created by the producer with the invocation context.
-release, err := downstream.ConsumeTextStream(ctx, stream, sink, streamConfig)
-// Route distinguishes incomplete/refusal/paused/tool_calls from producer,
-// cancellation and delivery failures. Outcome counts actual released bytes.
+cfg := guardy.StreamConfig{
+    Identity: "answer", Profile: guardy.ReleaseWholeResponse,
+    Pipeline: outputChecks, Delivery: guardy.NewUserTextPolicy("reader"),
+    MaxInputBytes: 4096, MaxPendingBytes: 4096, MaxUnitBytes: 4096,
+    MaxOutputBytes: 4096, ValidationTimeout: time.Second,
+}
+release, err := downstream.ConsumeTextStream(ctx, stream, sink, cfg)
 ```
+
+Use the same invocation context for creation and consumption. Before handoff
+the host closes an unused handle. After handoff only the synchronous consumer
+reads Events and closes the handle. To stop, cancel the derived context and
+wait outside the callback. With routery, keep the permit until the callback
+returns, including iterator cleanup. Never call a waiting Lifetime.Close
+from inside its consumer. Stream.Close alone requests cancellation without
+waiting on v0.17.3. See the [isolated host tests](testdata/routed/lifetime_test.go).
+Run `sh testdata/routed/check.sh` from this directory to create a separate
+consumer with routery v0.7.3 and prompty v0.17.3.
+
+Caller cancellation during validation yields TextCanceled. A transport error
+remains TextDelivery even if the writer reports context.Canceled. Unsupported
+parts return TextUnsupported with prompty.ErrNonTextResponse.
 
 Use explicit `ReleaseWholeResponse` for whole-value approval. `Complete` is called
 only after a completed lifecycle and provider outcome, including trailing errors

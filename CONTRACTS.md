@@ -837,6 +837,25 @@ not truncated into public output. Final schema mismatch uses the checker's
 correction disposition. Post-handler result checks retain the runtime's
 noncorrectable result-contract failure; the adapter does not redispatch.
 
+### Response and stream delivery
+
+For a single answer, call prompty Execute. Check the call error, a non-nil
+response and OutcomeCompleted before Response.StrictText. A missing or
+unsuccessful outcome stops delivery with ErrResponseOutcome. StrictText
+checks content shape only. Pass the resulting text through the destination
+policy and deliver only approved bytes. GenerateText loses the outcome on
+prompty v0.17.3. A string alone cannot prove completion.
+
+Prompty owns outcomes, phase information and part order. Use these recipes
+only for a final-text-only source. If commentary must be separated from
+the final answer, reject that profile before writing or consuming a stream.
+The pinned API cannot identify phases. Never infer them from text or position.
+Routery owns route lifetime. Before handoff the host closes an unused stream.
+After handoff the synchronous consumer alone iterates and closes it. Cancel
+the shared invocation context and wait outside the callback for it to return
+before releasing the permit. Stream.Close requests cancellation without waiting.
+Guardy owns final policy and delivery.
+
 `ConsumeTextStream` accepts only text content. It creates a fresh bounded guardy
 processor and consumes the real producer handle once. Only successful lifecycle
 termination with `OutcomeCompleted` calls `Complete`; finish/EOF alone do not.

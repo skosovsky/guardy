@@ -83,6 +83,36 @@ additional final option from binder calls, including composed options.
 # Optional downstream composition
 
 Install `github.com/skosovsky/guardy/integration/downstream` separately.
+
+## Final text delivery
+
+Replace GenerateText on delivery paths with Execute. Return the call error
+first. Require a non-nil response and OutcomeCompleted before StrictText,
+then apply the destination policy. See [the executable example](integration/downstream/response_example_test.go).
+Reject phase-dependent endpoints before any writes when prompty cannot
+distinguish commentary from the final answer. A text classifier alone cannot
+exclude personal information.
+
+For a fresh final-text-only stream created with ctx, set explicit limits.
+Size the byte budgets and validation timeout for the endpoint.
+
+```go
+cfg := guardy.StreamConfig{
+    Identity: "answer", Profile: guardy.ReleaseWholeResponse,
+    Pipeline: outputChecks, Delivery: guardy.NewUserTextPolicy("reader"),
+    MaxInputBytes: 4096, MaxPendingBytes: 4096, MaxUnitBytes: 4096,
+    MaxOutputBytes: 4096, ValidationTimeout: time.Second,
+}
+release, err := downstream.ConsumeTextStream(ctx, stream, sink, cfg)
+```
+
+Close an unclaimed stream in the host. Once handed off, the consumer owns
+iteration and close. Cancel through the context, wait outside the callback
+for cleanup and only then release the route slot. Resume with fresh checks
+and a fresh stream. A short write can leave a prefix. Never replay it.
+
+## Tool arguments
+
 For v0.15.0 move toolsy v0.18.0 to v0.20.9 and prompty v0.15.0 to v0.17.3.
 The module now selects mimetype v1.4.16, validator/v10 v10.30.6 and
 google/jsonschema-go v0.4.4. Refresh the consumer graph and check the selected

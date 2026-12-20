@@ -70,10 +70,10 @@ func ConsumeTextStream(
 		for _, part := range chunk.Content {
 			text, ok := part.(prompty.TextPart)
 			if !ok {
-				return abortText(processor, TextUnsupported, errors.New("downstream: text content required"))
+				return abortText(processor, TextUnsupported, prompty.ErrNonTextResponse)
 			}
 			if _, writeErr := processor.WriteContext(ctx, []byte(text.Text)); writeErr != nil {
-				return TextRelease{Route: TextDelivery, Outcome: processor.Outcome()}, writeErr
+				return deliveryFailure(ctx, processor.Outcome(), writeErr)
 			}
 		}
 	}
@@ -96,9 +96,19 @@ func completeText(
 	}
 	outcome, err := processor.Complete(ctx)
 	if err != nil {
-		return TextRelease{Route: TextDelivery, Outcome: outcome}, err
+		return deliveryFailure(ctx, outcome, err)
 	}
 	return TextRelease{Route: TextCompleted, Outcome: outcome}, nil
+}
+
+// Keep a transport error distinct even if its cause is a context error.
+func deliveryFailure(ctx context.Context, outcome guardy.StreamOutcome, err error) (TextRelease, error) {
+	route := TextDelivery
+	if interrupted := ctx.Err(); interrupted != nil && outcome.Category != guardy.StreamTransport &&
+		errors.Is(err, interrupted) {
+		route = TextCanceled
+	}
+	return TextRelease{Route: route, Outcome: outcome}, err
 }
 
 func abortText(processor *guardy.StreamProcessor, route TextRoute, cause error) (TextRelease, error) {
