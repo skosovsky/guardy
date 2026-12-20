@@ -575,3 +575,10 @@ save failure. Check the canceled run status and join the context error
 with the save error before returning. Suppress the result in either case.
 A passing historical diagnostic that reproduces this loss or a naive
 adapter's behavior is insufficient evidence for an application boundary.
+
+The audit's runtime application still selects x/net v0.59.0 after the
+Guardy upgrade. Its package and test binary scans reported the same
+findings on both graphs. In a separate copy, selecting x/net v0.65.0,
+x/crypto v0.62.0 and mimetype v1.4.16 cleared both scans and preserved
+the twelve fixture results. Check your application's selected versions
+and rescan its rebuilt binaries.
