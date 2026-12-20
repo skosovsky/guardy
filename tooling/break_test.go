@@ -283,3 +283,44 @@ func TestReleaseMissingStatus(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestReleaseRefPathCollision(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, ref string
+		late      bool
+	}{
+		{"parent", "refs/tags/packages/test", false},
+		{"child", "refs/tags/v0.0.1/reserved", false},
+		{"late", "refs/tags/packages/test", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange.
+			f := newReleaseFixture(t)
+			op := "patch"
+			if tc.late {
+				if out, err := f.answer(t, "n", "patch"); err == nil || !strings.Contains(out, "aborted") {
+					t.Fatal(out)
+				}
+				op = "resume"
+			}
+			command(t, f.remote, nil, "git", "update-ref", tc.ref, "main")
+			before := f.refs(t)
+
+			// Act.
+			out, err := f.answer(t, "n", op)
+
+			// Assert.
+			if err == nil || !strings.Contains(out, "remote tag collision") || strings.Contains(out, "Destination:") ||
+				f.refs(t) != before {
+				t.Fatal(out)
+			}
+			if !tc.late {
+				if _, err = os.Stat(f.record("")); !os.IsNotExist(err) {
+					t.Fatal("preflight created active")
+				}
+			}
+		})
+	}
+}

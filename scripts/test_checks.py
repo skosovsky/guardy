@@ -233,6 +233,15 @@ func BenchmarkParent(b *testing.B) { b.Run("child", func(b *testing.B) { for b.L
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unknown-fixture-linter", result.stdout)
 
+    def test_clean_database(self):
+        self.write("db/index/modules.json", "[]")
+        for fraction in ("", ".123", ".123456789"):
+            with self.subTest(fraction=fraction):
+                self.write("db/index/db.json", json.dumps({"modified": "2026-12-19T03:00:00" + fraction + "Z"}))
+                result = self.make("vuln", VULN_DB=(self.root / "db").as_uri())
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("No vulnerabilities found.", result.stdout)
+
     def test_vuln(self):
         modified = "2026-01-01T00:00:00Z"
         item = {"id": "GO-2099-9999", "modified": modified}

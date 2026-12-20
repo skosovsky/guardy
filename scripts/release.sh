@@ -221,6 +221,7 @@ prepare() {
   put phase prepared
 }
 next_version() {
+    local_tags=$(git for-each-ref --format='%(objectname) %(refname)' refs/tags)
     rows=$(git ls-remote --refs -- "$remote" 'refs/tags/*')
     versions=$(printf '%s\n' "$rows" | python3 "$repo/scripts/release_graph.py" version "$kind")
     read -r latest version <<< "$versions"
@@ -235,16 +236,24 @@ notice() {
        "$title" == "# Guardy v${latest:-0.0.0} → $version" ]] || fail 'NOTICE version mismatch'
   fi
 }
+check_tag() {
+  local ref=$1 location existing
+  for location in local remote; do
+    if [[ "$location" == local ]]; then existing=$local_tags; else existing=$rows; fi
+    # A tag and any child beneath its name cannot coexist in Git.
+    if ! awk -v r="$ref" '$2==r || index($2,r"/")==1 || index(r,$2"/")==1 { exit 1 }' <<< "$existing"; then
+      fail "$location tag collision: $ref"
+    fi
+  done
+}
 current_version() {
   local saved=$version ref oid
-  while IFS=' ' read -r ref oid; do
-    if git show-ref --verify --quiet "$ref"; then fail "local tag collision: $ref"; fi
-  done < "$active/refs"
   [[ $(destination) == "$remote" ]] || fail 'destination changed'
   check_url "$repo"; check_url "$checkout"
   next_version
   [[ "$version" == "$saved" ]] || fail 'remote release version changed'
   notice
+  while IFS=' ' read -r ref oid; do check_tag "$ref"; done < "$active/refs"
 }
 receipt() {
   get remote; get kind; get source; get candidate; get version; get modules; get module-paths
@@ -342,8 +351,7 @@ case "$operation" in
       [[ "$module" == . || "$path" == "$(head -n 1 "$active/module-paths")/$module" ]] || fail "unexpected module path: $path"
       printf '%s\n' "$path" >> "$active/module-paths"
       ref="refs/tags/$version"; [[ "$module" == . ]] || ref="refs/tags/$module/$version"
-      [[ -z $(git show-ref --verify "$ref" 2>/dev/null || true) ]] || fail "local tag collision: $ref"
-      [[ -z $(printf '%s\n' "$rows" | awk -v r="$ref" '$2==r') ]] || fail "remote tag collision: $ref"
+      check_tag "$ref"
     done < "$active/modules"
     graph preflight
     if [[ "$remote" == https:* ]]; then

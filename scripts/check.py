@@ -191,7 +191,7 @@ def vuln():
     print("exit", result.returncode, flush=True)
     header, _, body = result.stdout.partition("\n\n")
     expected = (r"Go: go\d+\.\d+\.\d+\nScanner: govulncheck@" + re.escape(VULN)
-                + r"\nDB: " + re.escape(db) + r"\nDB updated: (.+) \+0000 UTC")
+                + r"\nDB: " + re.escape(db) + r"\nDB updated: (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:\.\d{1,9})? \+0000 UTC")
     match = re.fullmatch(expected, header)
     if result.stderr or not match:
         raise ValueError("unexpected scanner output or missing database status")
