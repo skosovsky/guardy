@@ -39,8 +39,8 @@ func TestIntegrationFinalChecks(t *testing.T) {
 	policy, err := g.NewPolicyFuncWithScope(
 		nil,
 		func(ctx context.Context, v string, _ g.ExecutionScope) (string, *g.Report, error) {
-			if strings.HasSuffix(v, " ") {
-				return strings.TrimSuffix(v, " "), nil, nil
+			if original, ok := strings.CutSuffix(v, " "); ok {
+				return original, nil, nil
 			}
 			return silent.Validate(ctx, v)
 		},
