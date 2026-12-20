@@ -457,14 +457,18 @@ func captureTurns(ctx context.Context, mutation string) (map[string]*channelTap,
 	return taps, nil
 }
 
-func checkTurns(plan []channelPlan, taps map[string]*channelTap) []string {
-	var failures []string
+type turnSummary struct{ notes, failures []string }
+
+func checkTurns(plan []channelPlan, taps map[string]*channelTap) turnSummary {
+	var report turnSummary
 	for _, want := range plan {
 		if category, ok := want.verify(taps[want.id]); !ok {
-			failures = append(failures, category)
+			report.failures = append(report.failures, category)
+		} else if category != "" {
+			report.notes = append(report.notes, category)
 		}
 	}
-	return failures
+	return report
 }
 
 func TestTurnChannels(t *testing.T) {
@@ -477,9 +481,10 @@ func TestTurnChannels(t *testing.T) {
 			plan := turnPlan()
 
 			taps, err := captureTurns(t.Context(), tc.mutation)
-			got := strings.Join(checkTurns(plan, taps), ",")
+			report := checkTurns(plan, taps)
+			got := strings.Join(report.failures, ",")
 
-			if err != nil || got != tc.want {
+			if err != nil || len(report.notes) != 0 || got != tc.want {
 				t.Error("unexpected channels", got)
 			}
 		})
@@ -523,11 +528,30 @@ func BenchmarkTurnChannels(b *testing.B) {
 			for b.Loop() {
 				for range n {
 					taps, err := captureTurns(b.Context(), "control")
-					if err != nil || len(checkTurns(plan, taps)) != 0 {
+					report := checkTurns(plan, taps)
+					if err != nil || len(report.notes)+len(report.failures) != 0 {
 						b.Fatal("channel check failed")
 					}
 				}
 			}
 		})
+	}
+}
+
+func TestTurnChannelSummary(t *testing.T) {
+	t.Parallel()
+	plan := turnPlan()
+	taps, err := captureTurns(t.Context(), "control")
+	if err != nil {
+		t.Fatal("control")
+	}
+	delete(taps, "export")
+	delete(taps, "answer")
+	plan[3].required = false
+
+	got := checkTurns(plan, taps)
+
+	if strings.Join(got.notes, ",") != "export no_data" || strings.Join(got.failures, ",") != "answer no_data" {
+		t.Error("missing channel status", got)
 	}
 }

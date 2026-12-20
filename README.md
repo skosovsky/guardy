@@ -301,7 +301,8 @@ Define the checks, count and exact allowed bytes for each answer, history
 record, next request and export. Record each rule **inside** the validator.
 Separately intercept the bytes at the writer or the store's commit point.
 Capture the checks already made at each write. Treat a disconnected tap as
-`no_data` and fail a required route. A configured boundary or quiet observer
+`no_data` and retain it in the summary as a note for an optional route or a failure
+for a required one. A configured boundary or quiet observer
 cannot prove a check ran. Keep test data synthetic, log only route and category,
 and leave real transports disconnected.
 
@@ -314,11 +315,12 @@ Both stopped writes on unconfirmed trust and serialization errors.
 
 | Two-turn fixture | One run | Two independent runs | Allocations for two |
 | --- | ---: | ---: | ---: |
-| Writers | 11.51 µs | 23.78 µs | 226 |
-| Journal | 13.07 µs | 27.50 µs | 244 |
+| Writers | 13.99 µs | 26.68 µs | 226 |
+| Journal | 23.39 µs | 79.92 µs | 244 |
 
 Medians of three runs on an Apple M1 Max with Go 1.27.5 and GOMAXPROCS=4.
-Run `go test -run '^$' -bench BenchmarkTurnChannels -benchmem -count=3 .`
+Wall time varied with host load, especially for the journal (66.87–108.39 µs
+for two runs). Run `go test -run '^$' -bench BenchmarkTurnChannels -benchmem -count=3 .`
 in integration and use BenchmarkChannelJournal in guardytest. Each verifier
 has 12 nonblank body lines excluding closing braces. Only the final success
 return matches verbatim. Sharing it would save zero lines after the call.

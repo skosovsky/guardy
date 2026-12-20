@@ -119,11 +119,13 @@ func (j *journal) appendRecord(ctx context.Context, route, input, mode string, c
 	return nil
 }
 
-func replayJournal(ctx context.Context, mode string, plan []eventContract) ([]string, error) {
+type journalSummary struct{ notes, failures []string }
+
+func replayJournal(ctx context.Context, mode string, plan []eventContract) (journalSummary, error) {
 	j := journal{attached: make(map[string]bool)}
 	for _, route := range []string{"history", "answer", "export"} {
 		if err := j.appendRecord(ctx, route, marker, mode, true); err != nil {
-			return nil, err
+			return journalSummary{}, err
 		}
 	}
 	for _, event := range j.events {
@@ -132,19 +134,21 @@ func replayJournal(ctx context.Context, mode string, plan []eventContract) ([]st
 		}
 		var row map[string]string
 		if err := json.Unmarshal([]byte(event.frame), &row); err != nil {
-			return nil, err
+			return journalSummary{}, err
 		}
 		if err := j.appendRecord(ctx, "next", row["record"], mode, true); err != nil {
-			return nil, err
+			return journalSummary{}, err
 		}
 	}
-	var failures []string
+	var report journalSummary
 	for _, w := range plan {
 		if category, ok := j.audit(w); !ok {
-			failures = append(failures, category)
+			report.failures = append(report.failures, category)
+		} else if category != "" {
+			report.notes = append(report.notes, category)
 		}
 	}
-	return failures, nil
+	return report, nil
 }
 
 func TestChannelJournal(t *testing.T) {
@@ -156,10 +160,10 @@ func TestChannelJournal(t *testing.T) {
 			t.Parallel()
 			plan := journalPlan()
 
-			failures, err := replayJournal(t.Context(), tc.mode, plan)
+			report, err := replayJournal(t.Context(), tc.mode, plan)
 
-			if err != nil || strings.Join(failures, ",") != tc.want {
-				t.Error("unexpected channels", failures)
+			if err != nil || len(report.notes) != 0 || strings.Join(report.failures, ",") != tc.want {
+				t.Error("unexpected channels", report)
 			}
 		})
 	}
@@ -200,11 +204,31 @@ func BenchmarkChannelJournal(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				for range n {
-					if failures, err := replayJournal(b.Context(), "control", plan); err != nil || len(failures) != 0 {
+					if report, err := replayJournal(
+						b.Context(),
+						"control",
+						plan,
+					); err != nil ||
+						len(report.notes)+len(report.failures) != 0 {
 						b.Fatal("journal check failed")
 					}
 				}
 			}
 		})
+	}
+}
+
+func TestChannelJournalSummary(t *testing.T) {
+	t.Parallel()
+	plan := journalPlan()
+	plan[3].route = "extra"
+	plan[3].required = false
+	plan[1].route = "offline"
+
+	got, err := replayJournal(t.Context(), "control", plan)
+
+	if err != nil || strings.Join(got.notes, ",") != "extra no_data" ||
+		strings.Join(got.failures, ",") != "offline no_data" {
+		t.Error("missing channel status", got)
 	}
 }
