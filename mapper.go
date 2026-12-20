@@ -78,8 +78,9 @@ func rawMessageIsEmpty(raw json.RawMessage) bool {
 // extract and inject must be non-nil (panics if nil). inject must not return nil after ActionRedact.
 // Empty, nil, and exact JSON null literals (not " null " with spaces) skip the inner validator.
 // Use an explicit JSON validator for input. A pass alone does not verify JSON syntax.
-// After ActionRedact, inject requires one UTF-8 JSON value without duplicate keys. Failure yields ActionRetry
-// with [CodeJSONRedactCorrupted] is returned (distinct from [CodeJSONInvalid] for parse/bind errors).
+// After ActionRedact, the replacement must contain one UTF-8 JSON value without duplicate keys.
+// Otherwise the adapter skips inject and returns ActionRetry with [CodeJSONRedactCorrupted].
+// Input parsing and binding errors use [CodeJSONInvalid].
 func MapJSONRawMessage[T any](
 	v Validator[string],
 	extract func(*T) json.RawMessage,
