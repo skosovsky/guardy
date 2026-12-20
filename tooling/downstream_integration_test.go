@@ -193,20 +193,31 @@ func runDownstream(t *testing.T, target string, env []string, current bool) {
 	}
 }
 
-// Derive development replacements from the consumer manifest, not an inventory list.
+// Include transitive modules pulled in by peers as well as direct requirements.
 func configureOwnDependencies(t *testing.T, target, source string, env []string) {
 	t.Helper()
-	manifest, err := modfile.Parse("go.mod", read(t, filepath.Join(target, "go.mod")), nil)
+	path := filepath.Join(target, "go.mod")
+	manifest, err := modfile.Parse("go.mod", read(t, path), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, requirement := range manifest.Require {
-		path := requirement.Mod.Path
-		if !isOwnModule(path) {
+	dirs := command(t, source, env, "make", "--no-print-directory", "-s", "modules")
+	for dir := range strings.FieldsSeq(dirs) {
+		base := filepath.Join(source, dir)
+		name := modfile.ModulePath(read(t, filepath.Join(base, "go.mod")))
+		if !isOwnModule(name) {
+			t.Fatalf("unexpected module %q", name)
+		}
+		if name == manifest.Module.Mod.Path {
 			continue
 		}
-		command(t, target, env, "go", "mod", "edit", "-dropreplace="+path)
-		relative := strings.TrimPrefix(strings.TrimPrefix(path, "github.com/skosovsky/guardy"), "/")
-		command(t, target, env, "go", "mod", "edit", "-replace="+path+"="+filepath.Join(source, relative))
+		if err = manifest.AddReplace(name, "", base, ""); err != nil {
+			t.Fatal(err)
+		}
 	}
+	data, err := manifest.Format()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, data)
 }
