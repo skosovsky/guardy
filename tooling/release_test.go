@@ -300,18 +300,13 @@ func TestReleaseRetainsInterruptedCandidate(t *testing.T) {
 	t.Parallel()
 	// Arrange: emulate interruption after candidate/ref creation, before phase bookkeeping.
 	f := newReleaseFixture(t)
-	hook := filepath.Join(f.remote, "hooks/pre-receive")
-	write(t, hook, []byte("#!/bin/sh\nexit 1\n"))
-	if err := os.Chmod(hook, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := f.invoke(t, "patch", f.source); err == nil {
+	if out, err := f.answer(t, "n", "patch", f.source); err == nil || !strings.Contains(out, "aborted") {
 		t.Fatal(out)
 	}
 	record := filepath.Join(f.repo, ".git/library-releases/active")
 	candidate := string(read(t, filepath.Join(record, "candidate")))
 	write(t, filepath.Join(record, "phase"), []byte("preparing\n"))
-	if err := os.Remove(hook); err != nil {
+	if err := os.Remove(f.record("verified")); err != nil {
 		t.Fatal(err)
 	}
 	// Act.

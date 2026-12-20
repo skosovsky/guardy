@@ -62,7 +62,7 @@ main_source() {
   git merge-base --is-ancestor "$source" refs/heads/main || fail 'source must belong to local main'
 }
 destination() {
-  local url push
+  local url push physical
   url=$(git config --get-all remote.origin.url) || fail 'origin is required'
   push=$(git config --get-all remote.origin.pushurl || true)
   [[ -n "$url" && "$url" != *$'\n'* && ( -z "$push" || "$push" == "$url" ) ]] || fail 'single origin required'
@@ -72,6 +72,15 @@ destination() {
     https://github.com/skosovsky/guardy.git|git@github.com:skosovsky/guardy.git|ssh://git@github.com/skosovsky/guardy.git)
       printf '%s\n' https://github.com/skosovsky/guardy.git;;
     /*)
+      # A disconnected fixture still has an identity. Let inspect observe
+      # the failure and persist unknown, without authorizing a new destination.
+      if [[ ! -e "$url" && ! -L "$url" && ${1:-} == inspect && -d "$active" && ! -L "$active" ]]; then
+        physical=$(cd "$(dirname "$url")" && pwd -P) || fail 'missing origin parent'
+        physical="$physical/$(basename "$url")"
+        [[ "$physical" == "$(get remote)" ]] || fail 'origin destination changed'
+        printf '%s\n' "$physical"
+        return
+      fi
       [[ "$url" != //* && -d "$url" && $(git -C "$url" rev-parse --is-bare-repository) == true ]] || fail 'expected local bare origin'
       (cd "$url" && pwd -P);;
     *) fail 'unsupported origin';;
@@ -85,7 +94,7 @@ check_url() {
 graph() {
   (cd "$checkout" && python3 "$repo/scripts/release_graph.py" "$1" "$active")
 }
-remote=$(destination)
+remote=$(destination "${1:-}")
 check_url "$repo"
 remote_main() {
   check_url "$checkout"
