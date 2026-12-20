@@ -25,6 +25,16 @@ func callbackCancellation(ctx context.Context, callbackErr error) error {
 	return nil
 }
 
+// Keep the origin in the shared cause chain so that [errors.As] projections
+// carry the same information as the full validator fault.
+type checkedCancellationError struct {
+	cause error
+	stop  *parallelStopError
+}
+
+func (e *checkedCancellationError) Error() string { return context.Canceled.Error() }
+func (e *checkedCancellationError) Unwrap() error { return e.cause }
+
 // cancellationOnly prevents sibling cancellation from hiding an independently failed check.
 func cancellationOnly(err error, stop *parallelStopError) bool {
 	// A nested pipeline marks its cancellation as a fault for its own caller.
@@ -35,7 +45,9 @@ func cancellationOnly(err error, stop *parallelStopError) bool {
 		// Panic is an independent failure even if its value unwraps to cancellation.
 		return false
 	case *ValidatorFaultError:
-		return fault.stop == stop && cancellationOnly(fault.Failure.Cause, stop)
+		return cancellationOnly(fault.Failure.Cause, stop)
+	case *checkedCancellationError:
+		return fault.stop == stop && cancellationOnly(fault.cause, stop)
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		for _, cause := range joined.Unwrap() {
@@ -140,7 +152,6 @@ func (e *RetryError) ReportSnapshot() Report {
 
 // ValidatorFaultError carries system-fault metadata when a validator or pipeline infrastructure fails.
 type ValidatorFaultError struct {
-	stop    *parallelStopError
 	Cause   error
 	Failure PolicyFailure
 	report  Report
@@ -203,7 +214,6 @@ func errorFromDecision(rep *Report) error {
 	if rep.IsSystemFault() {
 		cloned := rep.Clone()
 		return &ValidatorFaultError{
-			stop:    nil,
 			Cause:   ErrValidatorFailed,
 			Failure: *policyFailureFromReport(cloned, ErrValidatorFailed),
 			report:  *cloned,
@@ -289,10 +299,11 @@ func validatorFaultError(ctx context.Context, cause error) error {
 }
 
 func validatorFaultErrorFromReport(ctx context.Context, report *Report, cause error) error {
-	stop := phaseStop(ctx)
+	if errors.Is(cause, context.Canceled) {
+		cause = &checkedCancellationError{cause: cause, stop: phaseStop(ctx)}
+	}
 	normalized := normalizeReport(report)
 	return &ValidatorFaultError{
-		stop:    stop,
 		Cause:   cause,
 		Failure: *policyFailureFromReport(&normalized, causeOrDefault(cause, ErrValidatorFailed)),
 		report:  normalized,

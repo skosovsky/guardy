@@ -13,32 +13,41 @@ func TestIndependentParallelCancellation(t *testing.T) {
 	for _, final := range []bool{false, true} {
 		for _, action := range []Action{ActionBlock, ActionRetry} {
 			t.Run(fmt.Sprintf("final=%t/%s", final, action), func(t *testing.T) {
-				synctest.Test(t, func(t *testing.T) { testParallelCancellation(t, final, action, false) })
+				synctest.Test(t, func(t *testing.T) { testParallelCancellation(t, final, action, "direct") })
 			})
 		}
-		t.Run(fmt.Sprintf("final=%t/prior-cancel", final), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) { testParallelCancellation(t, final, ActionBlock, true) })
-		})
+		for _, projection := range []string{"fault", "policy"} {
+			t.Run(fmt.Sprintf("final=%t/prior-cancel/%s", final, projection), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) { testParallelCancellation(t, final, ActionBlock, projection) })
+			})
+		}
 	}
 }
 
-func testParallelCancellation(t *testing.T, final bool, action Action, nested bool) {
+func testParallelCancellation(t *testing.T, final bool, action Action, projection string) {
 	t.Helper()
 	// Arrange.
 	ready := make(chan struct{})
 	cause := context.Canceled
-	if action == ActionBlock && !nested {
+	if action == ActionBlock && projection == "direct" {
 		cause = context.DeadlineExceeded
 	}
 	slow := ValidatorFunc[string](func(ctx context.Context, s string) (string, *Report, error) {
 		failure := fmt.Errorf("child: %w", cause)
-		if nested {
+		if projection != "direct" {
 			child := MustNewPipeline(
 				WithSequential(ValidatorFunc[string](func(context.Context, string) (string, *Report, error) {
 					return "", nil, cause
 				})),
 			)
 			_, failure = child.Run(ctx, nil, s)
+			if projection == "policy" {
+				var policy *PolicyFailure
+				if !errors.As(failure, &policy) {
+					t.Error("missing policy")
+				}
+				failure = policy
+			}
 		}
 		close(ready)
 		if action == ActionBlock {
