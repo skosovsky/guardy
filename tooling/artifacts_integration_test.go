@@ -4,7 +4,6 @@ package tooling_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -32,10 +31,8 @@ func artifactProxy(t *testing.T, source, version, proxy string) []string {
 		}
 		path := manifest.Module.Mod.Path
 		paths = append(paths, path)
-		for _, r := range manifest.Replace {
-			if isOwnModule(r.Old.Path) {
-				t.Fatalf("development replacement in %s", path)
-			}
+		if len(manifest.Replace) != 0 {
+			t.Fatalf("development replacement in %s", path)
 		}
 		for _, r := range manifest.Require {
 			if isOwnModule(r.Mod.Path) && r.Mod.Version != version {
@@ -63,7 +60,7 @@ func artifactProxy(t *testing.T, source, version, proxy string) []string {
 	return paths
 }
 
-func consume(t *testing.T, source, version string, env []string, paths []string) {
+func consume(t *testing.T, source, version string, env []string, paths []string, sums map[string]archiveSums) {
 	t.Helper()
 	dir := t.TempDir()
 	command(t, dir, env, "go", "mod", "init", "example.invalid/releaseconsumer")
@@ -106,7 +103,29 @@ func consume(t *testing.T, source, version string, env []string, paths []string)
 		command(t, dir, env, "go", "mod", "edit", "-require="+path+"@"+version)
 	}
 	command(t, dir, env, "go", "mod", "download")
-	checkResolvedModules(t, dir, env, paths, version)
+	command(t, dir, env, "go", "mod", "verify")
+	expected := peerPlan(t, source).Published
+	includePeerSums(t, source, expected, sums)
+	for _, path := range paths {
+		expected[path] = version
+	}
+	if err := validatePublishedSelection(read(t, filepath.Join(dir, "go.mod")), expected); err != nil {
+		t.Fatal(err)
+	}
+	graph := command(t, dir, env, "go", "list", "-mod=readonly", "-m", "-json", "all")
+	if err := verifyGraph(graph, expected, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(graph)
+	downloads := []string{"go", "mod", "download", "-json"}
+	for path := range expected {
+		downloads = append(downloads, path)
+	}
+	resolved := command(t, dir, env, downloads...)
+	if err := verifyGraph(resolved, expected, sums); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(resolved)
 	command(t, dir, env, "go", "test", "-race", "-count=1", "./...")
 	command(t, dir, env, "go", "build", "./...")
 	// Execute the repository onboarding against artifacts, not local source replacements.
@@ -139,38 +158,11 @@ func consume(t *testing.T, source, version string, env []string, paths []string)
 	)
 }
 
-func checkResolvedModules(t *testing.T, dir string, env []string, paths []string, version string) {
-	t.Helper()
-	listed := command(t, dir, env, "go", "list", "-m", "-json", "all")
-	decoder := json.NewDecoder(strings.NewReader(listed))
-	seen := map[string]bool{}
-	for decoder.More() {
-		var m struct {
-			Path    string `json:"Path"`
-			Version string `json:"Version"`
-			Replace any    `json:"Replace"`
-		}
-		if err := decoder.Decode(&m); err != nil {
-			t.Fatal(err)
-		}
-		for _, path := range paths {
-			if m.Path == path {
-				if m.Version != version || m.Replace != nil {
-					t.Fatalf("wrong resolved dependency %+v", m)
-				}
-				seen[path] = true
-			}
-		}
-	}
-	if len(seen) != len(paths) {
-		t.Fatal("missing published modules")
-	}
-}
-
 func TestIntegrationReleaseArtifacts(t *testing.T) {
 	// Arrange: prepare current source in an isolated directory.
-	source := sourceCandidate(t, repoRoot(t))
-	version := "v0.0.999"
+	root := repoRoot(t)
+	version := releaseVersion(t, root)
+	source := sourceCandidate(t, root, version)
 	proxy := filepath.Join(t.TempDir(), "proxy")
 	// Arrange: standard x/mod artifact construction; no homemade ZIP format.
 	paths := artifactProxy(t, source, version, proxy)
@@ -187,13 +179,13 @@ func TestIntegrationReleaseArtifacts(t *testing.T) {
 		"GOENV=off",
 		"GOFLAGS=-modcacherw",
 		"GOPROXY=" + server.URL,
-		"GONOPROXY=none",
+		"GONOPROXY=none", "GOPRIVATE=",
 		"GONOSUMDB=github.com/skosovsky/guardy,github.com/skosovsky/guardy/*",
 		"GOSUMDB=sum.golang.org",
 		"GOMODCACHE=" + filepath.Join(t.TempDir(), "modcache"),
 	}
 	// Act / Assert: actual external Go resolution, compilation and executable example.
-	consume(t, source, version, env, paths)
+	consume(t, source, version, env, paths, proxySums(t, proxy, version, paths))
 }
 
 func sourceSnapshot(t *testing.T, root string) string {
@@ -216,17 +208,17 @@ func sourceSnapshot(t *testing.T, root string) string {
 	return target
 }
 
-func sourceCandidate(t *testing.T, root string) string {
+func sourceCandidate(t *testing.T, root, version string) string {
 	t.Helper()
 	target := sourceSnapshot(t, root)
 	for dir := range strings.FieldsSeq(command(t, target, nil, "make", "--no-print-directory", "-s", "modules")) {
-		rewriteFixtureManifest(t, filepath.Join(target, dir))
+		rewriteFixtureManifest(t, filepath.Join(target, dir), version)
 	}
 
 	return target
 }
 
-func rewriteFixtureManifest(t *testing.T, base string) {
+func rewriteFixtureManifest(t *testing.T, base, version string) {
 	t.Helper()
 	path := filepath.Join(base, "go.mod")
 	m, err := modfile.Parse(path, read(t, path), nil)
@@ -235,7 +227,7 @@ func rewriteFixtureManifest(t *testing.T, base string) {
 	}
 	for _, r := range m.Require {
 		if isOwnModule(r.Mod.Path) {
-			if err = m.AddRequire(r.Mod.Path, "v0.0.999"); err != nil {
+			if err = m.AddRequire(r.Mod.Path, version); err != nil {
 				t.Fatal(err)
 			}
 		}

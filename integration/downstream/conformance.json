@@ -1,4 +1,5 @@
 {
+  "release": "v0.15.0",
   "sources": {
     "toolsy": {
       "repository": "https://github.com/skosovsky/toolsy.git",

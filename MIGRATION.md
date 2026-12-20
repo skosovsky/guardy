@@ -546,3 +546,26 @@ Sharing that rule between two tools counts once. The offer invariant uses
 only the argument. Keep the separate pipeline. There is no
 `WithArgsBoundCheck` option. Counts exclude shared shape checks, binding
 and serialization and say nothing about elapsed time.
+
+### Verify the selected consumer graph
+
+Upgrade the Guardy modules together. In the external consumer run
+`GOWORK=off go list -m all` and check for stale versions and replacements.
+After updating sums, rebuild the binary. The [profile notes](integration/downstream/README.md#guardy-v0150-compatibility-fixtures)
+distinguish historical tests, copied peer sources and candidate ZIPs.
+
+The synthetic report ran twelve scenarios in each of four audit graphs
+before and after substituting the Guardy archives. With flowy v0.14.3
+and prompty v0.17.3, nine, kosmify and runtime use toolsy v0.20.6.
+The fixed audit snapshot named latest uses toolsy v0.20.9. The runtime
+graph also selects the Guardy JSON extensions. All four select x/sync
+v0.25.0 with the candidate. The successful case reads one row, takes two
+simulated model turns and returns one report. The active path uses flowy,
+prompty, toolsy and Guardy. Imports of other libraries establish build
+compatibility only. No production model, database or restaurant was used.
+
+On flowy v0.14.3 without a checkpointer, cancellation can surface as a
+save failure. Check the canceled run status and join the context error
+with the save error before returning. Suppress the result in either case.
+A passing historical diagnostic that reproduces this loss or a naive
+adapter's behavior is insufficient evidence for an application boundary.

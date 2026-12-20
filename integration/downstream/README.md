@@ -183,3 +183,28 @@ downstream v0.14.3 archive with its own tests and dependencies, without
 replacements. A separate candidate artifact
 fixture runs the same semantic suites against unpublished guardy module ZIPs.
 Neither check publishes production tags or invokes live providers.
+
+### Guardy v0.15.0 compatibility fixtures
+
+The release field of `conformance.json` selects the planned module version
+and must agree with the release NOTICE. The ZIP consumer requires **all**
+Guardy modules at that version in a fresh cache. It verifies the selected
+versions, archive and manifest sums, imports and the absence of replacements.
+With a direct v0.14.3 requirement, a transitive v0.0.999 cannot select the
+new core. The negative MVS control reproduces that choice locally.
+
+* The historical adapter uses Guardy v0.14.3, prompty v0.15.0 and toolsy
+  v0.18.0. The current adapter uses prompty v0.17.3 and toolsy v0.20.9.
+  Separate copied checkouts use the exact revisions in the manifest.
+* A copied toolsy host example with toolsy v0.20.9, prompty v0.15.0 and
+  flowy v0.13.0 checks continue, denial, correction and system fault on both
+  Guardy versions. It exercises decision mapping only.
+* The seven-package compatibility fixtures run 44 checks per profile.
+  Some intentionally reproduce unsafe host choices. A naive binder loses
+  cancellation identity. Reading generated text alone can deliver an
+  incomplete or refused answer. Use the scoped binder and the strict
+  producer recipe above. With routery v0.7.3 the host must wait for stream
+  cleanup to retain the permit through producer unwind.
+
+The controls use local fixtures, real Go library calls and simulated
+providers. They do not establish interoperability with deployed services.

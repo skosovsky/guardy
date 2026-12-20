@@ -14,6 +14,7 @@ import (
 )
 
 type peerSelection struct {
+	Release string `json:"release"`
 	Sources map[string]struct {
 		Repository string `json:"repository"`
 		Revision   string `json:"revision"`
@@ -50,13 +51,7 @@ func copyTree(t *testing.T, source, target string) {
 func TestIntegrationDownstreamSelections(t *testing.T) {
 	// Arrange: retain exact source and published peers from the existing compatibility contract.
 	root := repoRoot(t)
-	var selection peerSelection
-	if err := json.Unmarshal(
-		read(t, filepath.Join(root, "integration/downstream/conformance.json")),
-		&selection,
-	); err != nil {
-		t.Fatal(err)
-	}
+	selection := peerPlan(t, root)
 	for _, mode := range []string{"sources", "local", "published"} {
 		t.Run(mode, func(t *testing.T) { checkIntegrationDownstreamSelections(t, mode, root, selection) })
 	}
@@ -66,6 +61,11 @@ func checkIntegrationDownstreamSelections(t *testing.T, mode string, root string
 	t.Helper()
 	env := []string{
 		"GOENV=off",
+		"GOPRIVATE=",
+		"GONOPROXY=none",
+		"GONOSUMDB=none",
+		"GOSUMDB=sum.golang.org",
+		"GOPROXY=https://proxy.golang.org",
 		"GOFLAGS=-modcacherw",
 		"GOWORK=off",
 		"GOMODCACHE=" + filepath.Join(t.TempDir(), "modules"),
@@ -89,7 +89,24 @@ func checkIntegrationDownstreamSelections(t *testing.T, mode string, root string
 			if err != nil {
 				t.Fatal(err)
 			}
+			if data.Module.Mod.Path != "github.com/skosovsky/"+name {
+				t.Fatal("unexpected peer module")
+			}
 			command(t, target, env, "go", "mod", "edit", "-replace="+data.Module.Mod.Path+"="+checkout)
+			if got := command(
+				t,
+				target,
+				env,
+				"go",
+				"list",
+				"-mod=mod",
+				"-m",
+				"-f",
+				"{{.Dir}}",
+				data.Module.Mod.Path,
+			); got != checkout {
+				t.Fatal("source not selected", got)
+			}
 			t.Logf("source %s %s", name, peer.Revision)
 		}
 	}
@@ -139,7 +156,15 @@ func checkHistoricalDownstream(t *testing.T, env []string) {
 		t.Fatal(err)
 	}
 	command(t, target, env, "go", "mod", "download", "all")
-	checkPeerVersions(t, target, env, expected)
+	graph := command(t, target, env, "go", "list", "-mod=readonly", "-m", "-json", "all")
+	// The verified historical ZIP is itself the main module and has no selected version.
+	expected[guardRoot+"/integration/downstream"] = ""
+	expected[guardRoot+"/ext/jsonredact"] = "v0.14.3"
+	if err := verifyGraph(graph, expected, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(graph)
+	command(t, target, env, "go", "mod", "verify")
 	runDownstream(t, target, env, false)
 }
 
