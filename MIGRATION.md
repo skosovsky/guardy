@@ -1,3 +1,11 @@
+# Argument results in v0.15.0
+
+Read Value, Object and SanitizedRaw only after a nil error and
+DispositionNone. A validation failure leaves these fields empty, including
+on retry and denial. A system fault may carry ActionPass. Keep Raw, reports,
+and causes in trusted diagnostics. Send only the approved fields. If a
+handler has already run, discard partial output on error and avoid replay.
+
 # Final argument checks in v0.15.0
 
 Replace repeated `WithArgsFinalGuard` or `WithJSONArgsFinalGuard` options

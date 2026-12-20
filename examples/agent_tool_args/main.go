@@ -39,7 +39,10 @@ func main() {
 		panic(err)
 	}
 	decision := result.PolicyDecision()
-	fmt.Println("Action:", decision.Action)
+	if decision.Disposition != guardy.DispositionNone {
+		return
+	}
+	fmt.Println("Disposition:", decision.Disposition)
 	fmt.Println("Code:", decision.Code)
 	out := result.Output
 	fmt.Println("Tool args:", string(out.ToolArgs))

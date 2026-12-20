@@ -163,10 +163,22 @@ func (h *documentAPIHost) canonical(ctx context.Context, raw string, dynamic boo
 	}
 	if dynamic {
 		value, validateErr := h.dynamic.Validate(ctx, scope, raw)
-		return value.SanitizedRaw, validateErr
+		if validateErr != nil {
+			return "", validateErr
+		}
+		if value.Decision.Disposition != g.DispositionNone {
+			return "", g.ErrValidatorFailed
+		}
+		return value.SanitizedRaw, nil
 	}
 	value, err := h.typed.Validate(ctx, scope, raw)
-	return value.SanitizedRaw, err
+	if err != nil {
+		return "", err
+	}
+	if value.Decision.Disposition != g.DispositionNone {
+		return "", g.ErrValidatorFailed
+	}
+	return value.SanitizedRaw, nil
 }
 
 func (h *documentAPIHost) propose(ctx context.Context, raw string, dynamic bool) (documentAPIApproval, string, error) {

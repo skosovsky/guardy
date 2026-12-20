@@ -157,6 +157,10 @@ for actual argument/handler/context/persistence/export/delivery fixtures.
   `guardy.WithSequential(schemaRule, policyRule)` pipeline. Each rule must return unchanged bytes. Pass that pipeline
   positionally to `downstream.NewArgsBinder` or `NewJSONArgsBinder` without
   another final option. See [examples/agent_tool_args](examples/agent_tool_args/main.go).
+  Consume only the approved Value, Object or SanitizedRaw after a nil error
+  and DispositionNone. ActionPass can accompany a system fault. Keep Raw,
+  reports and causes private. Never serialize the whole boundary. A handler
+  error after approval does not authorize a second call.
 - Optional `build.CompileStringGuard` compiles a `GuardSpec`. JSON-schema injection
   uses `build.WithJSONSchema`; it does not put an engine in core.
 - `CompileBoundaryProfile` records declared coverage only. It cannot inspect or

@@ -96,8 +96,7 @@ func WrapGuardedJSONArgs[Res any](
 		scope, scopeErr := scopeFactory.scope(ctx)
 		if scopeErr != nil {
 			var zero Res
-			var payload GuardedJSONArgs
-			payload.ConfigurationID = p.identity
+			payload := p.diagnostics("")
 			payload, fault := jsonArgsFault(payload, scopeErr)
 			return zero, payload, fault
 		}

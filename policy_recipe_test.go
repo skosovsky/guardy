@@ -168,10 +168,13 @@ func executeRecipe(ctx context.Context, claims documentClaims, facts recipeFacts
 		},
 	)
 	value, boundary, err := handler(ctx, string(raw))
-	result.Canonical = boundary.SanitizedRaw
 	if err != nil {
 		return result, err
 	}
+	if boundary.Decision.Disposition != g.DispositionNone {
+		return result, g.ErrValidatorFailed
+	}
+	result.Canonical = boundary.SanitizedRaw
 	deliveryScope, err := recipeScope(facts, facts.Destination)(ctx)
 	if err != nil {
 		return result, err

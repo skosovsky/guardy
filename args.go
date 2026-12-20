@@ -153,30 +153,26 @@ func (p *ArgsPipeline[T]) RequiredScopeKeys() []string {
 	return scopeRequirementKeys(p.RequiredScope())
 }
 
-// Validate runs raw validation before decoding into T.
+// Validate exposes approved arguments only on success. Keep Raw and reports private.
+// It runs raw validation before decoding into T.
 // Cancellation is checked before/after each codec and post-bind callback and outranks
 // correction. Wrapped cancellation causes remain accessible through [errors.Is].
 func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, raw string) (GuardedArgs[T], error) {
+	var payload GuardedArgs[T]
+	payload.Raw = raw
+	if p != nil {
+		payload.ConfigurationID = p.identity
+	}
 	if p == nil || p.raw == nil {
-		var zero T
-		return GuardedArgs[T]{
-			ConfigurationID: "",
-			Value:           zero,
-			Raw:             raw,
-			SanitizedRaw:    raw,
-			Reports:         nil,
-			Decision:        DecisionFromReport(nil),
-			PayloadKind:     PayloadSafeUserText,
-		}, errArgsPipelineNil
+		return argsFault(payload, errArgsPipelineNil)
 	}
 	if err := checkScopeRequirements(scope, p.RequiredScope()); err != nil {
-		var payload GuardedArgs[T]
-		payload.Raw, payload.ConfigurationID = raw, p.identity
 		return argsFault(payload, err)
 	}
 	result, err := p.raw.Run(ctx, scope, raw)
-	payload := guardedArgsFromRun[T](raw, result)
-	payload.ConfigurationID = p.identity
+	payload.Reports = append([]Report(nil), result.Reports...)
+	payload.Decision = result.PolicyDecision()
+	payload.PayloadKind = result.OutputKind
 	if err != nil {
 		return payload, err
 	}
@@ -203,7 +199,6 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 	if encodeErr != nil {
 		return argsFault(payload, encodeErr)
 	}
-	payload.SanitizedRaw = canonical
 	if p.final != nil {
 		checked, checkErr := runFinalGuard(ctx, scope, p.final, canonical)
 		payload.Reports = append(payload.Reports, checked.Reports...)
@@ -221,7 +216,7 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 	if err := ctx.Err(); err != nil {
 		return argsFault(payload, err)
 	}
-	payload.Value = value
+	payload.Value, payload.SanitizedRaw = value, canonical
 	return payload, nil
 }
 
@@ -264,6 +259,8 @@ func (p *ArgsPipeline[T]) bind(ctx context.Context, raw string) (T, *Report, err
 }
 
 func argsFault[T any](payload GuardedArgs[T], cause error) (GuardedArgs[T], error) {
+	var zero T
+	payload.Value, payload.SanitizedRaw = zero, ""
 	payload.Reports = append(payload.Reports, validatorFaultReport(cause))
 	rep := refreshGuardedArgsDecision(&payload)
 	return payload, validatorFaultErrorFromReport(rep, cause)
@@ -277,17 +274,4 @@ func refreshGuardedArgsDecision[T any](args *GuardedArgs[T]) *Report {
 	decisionReport := policyDecisionReport(args.Reports, args.PayloadKind)
 	args.Decision = DecisionFromReport(decisionReport)
 	return decisionReport
-}
-
-func guardedArgsFromRun[T any](raw string, result RunResult[string]) GuardedArgs[T] {
-	var zero T
-	return GuardedArgs[T]{
-		ConfigurationID: "",
-		Value:           zero,
-		Raw:             raw,
-		SanitizedRaw:    result.Output,
-		Reports:         append([]Report(nil), result.Reports...),
-		Decision:        result.PolicyDecision(),
-		PayloadKind:     result.OutputKind,
-	}
 }

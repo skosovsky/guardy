@@ -266,6 +266,22 @@ are invalid, while `{}` is a valid permissive schema. Fallback requires user cha
 Declarative PolicyAttributeDeepEqual uses reflect.DeepEqual without type coercion;
 typed core equality uses Go == and rejects incomparable operands at execution.
 
+Only consume Value, Object or SanitizedRaw after Validate returns nil error
+and DispositionNone. The same approval is required before dispatch.
+
+| Outcome | Arguments and execution |
+| --- | --- |
+| Validation system fault, including cancellation or scope failure | Zero Value, nil Object and empty SanitizedRaw. No handler call, even for ActionPass. |
+| Terminal policy denial | Do not consume arguments or call the handler. |
+| Retryable correction, including post-bind rejection | Do not consume arguments or call the handler. Validate corrected input separately. |
+| Approved | Dispatch only approved fields to the handler once. |
+| Error from an invoked handler | Validation remains approved. Propagate the handler error. Discard partial output and never automatically replay the call. |
+
+Keep the boundary envelope, Raw, reports, and error causes inside trusted
+diagnostics. Preserve configuration and schema IDs when known, completed
+check classifications and the decision exposed by PolicyFailure. Use only
+safe public projections for errors.
+
 CompileArgs and CompileJSONArgs each accept zero or one final guard.
 Omission permits ordinary binding. One WithArgsFinalGuard or
 WithJSONArgsFinalGuard requires a non-nil pipeline. A single nil is

@@ -164,29 +164,31 @@ func (p *JSONArgsPipeline) RequiredScopeKeys() []string {
 	return scopeRequirementKeys(p.RequiredScope())
 }
 
-// Validate runs raw validation before decoding into a dynamic JSON object.
+func (p *JSONArgsPipeline) diagnostics(raw string) GuardedJSONArgs {
+	var args GuardedJSONArgs
+	args.Raw = raw
+	if p != nil {
+		args.ConfigurationID = p.identity
+		args.SchemaID = p.SchemaID()
+	}
+	return args
+}
+
+// Validate exposes approved arguments only on success. Keep Raw and reports private.
+// It runs raw validation before decoding into a dynamic JSON object.
 // Context cancellation before/after the schema callback outranks its policy report.
 func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, raw string) (GuardedJSONArgs, error) {
+	args := p.diagnostics(raw)
 	if p == nil || p.raw == nil {
-		return GuardedJSONArgs{
-			ConfigurationID: "",
-			Raw:             raw,
-			SanitizedRaw:    raw,
-			Object:          nil,
-			SchemaID:        "",
-			Reports:         nil,
-			Decision:        DecisionFromReport(nil),
-			PayloadKind:     PayloadSafeUserText,
-		}, errJSONArgsPipelineNil
+		return jsonArgsFault(args, errJSONArgsPipelineNil)
 	}
 	if err := checkScopeRequirements(scope, p.RequiredScope()); err != nil {
-		var payload GuardedJSONArgs
-		payload.Raw, payload.ConfigurationID = raw, p.identity
-		return jsonArgsFault(payload, err)
+		return jsonArgsFault(args, err)
 	}
 	result, err := p.raw.Run(ctx, scope, raw)
-	args := guardedJSONArgsFromRun(raw, p.SchemaID(), result)
-	args.ConfigurationID = p.identity
+	args.Reports = append([]Report(nil), result.Reports...)
+	args.Decision = result.PolicyDecision()
+	args.PayloadKind = result.OutputKind
 	if err != nil {
 		return args, err
 	}
@@ -207,12 +209,11 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 		decisionReport := refreshGuardedJSONArgsDecision(&args)
 		return args, retryErrorFromReport(decisionReport)
 	}
-	args.Object = object
 	canonical, encodeErr := json.Marshal(object)
 	if encodeErr != nil {
 		return jsonArgsFault(args, encodeErr)
 	}
-	args.SanitizedRaw = string(canonical)
+	encoded := string(canonical)
 
 	rep, schemaErr := p.validateSchema(ctx, object)
 	if schemaErr != nil {
@@ -226,7 +227,7 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 		}
 	}
 	if p.final != nil {
-		checked, finalErr := runFinalGuard(ctx, scope, p.final, args.SanitizedRaw)
+		checked, finalErr := runFinalGuard(ctx, scope, p.final, encoded)
 		args.Reports = append(args.Reports, checked.Reports...)
 		rep := refreshGuardedJSONArgsDecision(&args)
 		if finalErr != nil {
@@ -235,13 +236,14 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 		if e := errorFromDecision(rep); e != nil {
 			return args, e
 		}
-		if checked.Output != args.SanitizedRaw {
+		if checked.Output != encoded {
 			return jsonArgsFault(args, errors.New("guardy: dynamic final guard mutated canonical bytes"))
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return jsonArgsFault(args, err)
 	}
+	args.Object, args.SanitizedRaw = object, encoded
 	return args, nil
 }
 
@@ -260,6 +262,7 @@ func (p *JSONArgsPipeline) validateSchema(ctx context.Context, object map[string
 }
 
 func jsonArgsFault(args GuardedJSONArgs, cause error) (GuardedJSONArgs, error) {
+	args.Object, args.SanitizedRaw = nil, ""
 	args.Reports = append(args.Reports, validatorFaultReport(cause))
 	rep := refreshGuardedJSONArgsDecision(&args)
 	return args, validatorFaultErrorFromReport(rep, cause)
@@ -273,19 +276,6 @@ func refreshGuardedJSONArgsDecision(args *GuardedJSONArgs) *Report {
 	decisionReport := policyDecisionReport(args.Reports, args.PayloadKind)
 	args.Decision = DecisionFromReport(decisionReport)
 	return decisionReport
-}
-
-func guardedJSONArgsFromRun(raw string, schemaID string, result RunResult[string]) GuardedJSONArgs {
-	return GuardedJSONArgs{
-		ConfigurationID: "",
-		Raw:             raw,
-		SanitizedRaw:    result.Output,
-		Object:          nil,
-		SchemaID:        schemaID,
-		Reports:         append([]Report(nil), result.Reports...),
-		Decision:        result.PolicyDecision(),
-		PayloadKind:     result.OutputKind,
-	}
 }
 
 func jsonObjectFeedback(err error) string {

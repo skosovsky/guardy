@@ -38,7 +38,7 @@ func main() {
 	payload, err := argsPipeline.Validate(context.Background(), nil, sampleJSON)
 	var failure *guardy.PolicyFailure
 	if errors.As(err, &failure) && failure.Decision.IsRetryable() {
-		fmt.Println("Action:", failure.Decision.Action)
+		fmt.Println("Disposition:", failure.Decision.Disposition)
 		fmt.Println("Code:", failure.Decision.Code)
 		fmt.Println("Retryable:", failure.Decision.IsRetryable())
 		fmt.Println("Feedback:")
@@ -48,6 +48,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	if payload.Decision.Disposition != guardy.DispositionNone {
+		return
+	}
 	fmt.Println("Bound user:", payload.Value.Name, payload.Value.Age)
-	fmt.Println("Decision action:", payload.Decision.Action)
+	fmt.Println("Disposition:", payload.Decision.Disposition)
 }

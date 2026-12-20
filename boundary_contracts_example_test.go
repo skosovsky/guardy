@@ -14,15 +14,15 @@ func ExampleArgsPipeline_Validate() {
 
 	argsPipeline := guardy.MustCompileArgs[Command](guardy.MustNewPipeline[string]())
 	payload, err := argsPipeline.Validate(context.Background(), nil, `{"name":"Ada"}`)
-	if err != nil {
-		panic(err)
+	if err != nil || payload.Decision.Disposition != guardy.DispositionNone {
+		return
 	}
 
 	fmt.Println(payload.Value.Name)
-	fmt.Println(payload.Decision.Action)
+	fmt.Println(payload.Decision.Disposition)
 	// Output:
 	// Ada
-	// pass
+	// none
 }
 
 func ExampleJSONArgsPipeline_Validate() {
@@ -33,17 +33,17 @@ func ExampleJSONArgsPipeline_Validate() {
 	)
 
 	args, err := argsPipeline.Validate(context.Background(), nil, `{"name":"Ada"}`)
-	if err != nil {
-		panic(err)
+	if err != nil || args.Decision.Disposition != guardy.DispositionNone {
+		return
 	}
 
 	fmt.Println(args.SchemaID)
 	fmt.Println(args.Object["name"])
-	fmt.Println(args.Decision.Action)
+	fmt.Println(args.Decision.Disposition)
 	// Output:
 	// command.schema
 	// Ada
-	// pass
+	// none
 }
 
 func ExampleWrapGuardedJSONArgs() {
@@ -61,15 +61,15 @@ func ExampleWrapGuardedJSONArgs() {
 	)
 
 	result, args, err := handler(context.Background(), `{"name":"Ada"}`)
-	if err != nil {
-		panic(err)
+	if err != nil || args.Decision.Disposition != guardy.DispositionNone {
+		return
 	}
 
 	fmt.Println(result)
-	fmt.Println(args.Decision.Action)
+	fmt.Println(args.Decision.Disposition)
 	// Output:
 	// command.schema:Ada
-	// pass
+	// none
 }
 
 func ExamplePipeline_GuardOutput() {
