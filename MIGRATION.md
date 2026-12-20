@@ -195,6 +195,21 @@ unreleased candidate section above gives the final replacement.
 The previous “v2” label described an internal redesign; no `/v2` module was published
 by these changes.
 
+## Text line editors in v0.15.0
+
+For `ReleaseValidatedUnits` with `JSONValues=false`, replace a blind
+`strings.TrimSpace(line)` with an edit that preserves the delimiter.
+For example, `strings.ReplaceAll(line, "secret", "[hidden]")` leaves LF and
+CRLF intact. A nonempty edit that strips the final LF or inserts an interior
+LF now returns `StreamFault` wrapping `ErrInvalidStreamUnit` before writing.
+An approved empty result drops the record without advancing `Sequence`.
+A lone LF writes one byte. A tail without LF waits for `Complete`, while
+`Close` aborts. A separately checked fallback can be a single tail, but a
+terminated fallback must keep its LF too. Previously delivered bytes remain
+visible. Use `ReleaseWholeResponse` and size all budgets for the whole
+document for cross-line checks or when partial delivery is unacceptable.
+See [the streaming example](examples/streaming_filter/main.go).
+
 ## Migration: streaming release and canonical boundaries
 
 - Removed `NewGuardWriter`, `GuardWriterOption`, chunk/timeout/scope options and

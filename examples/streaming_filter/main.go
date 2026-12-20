@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -36,32 +37,25 @@ func main() {
 		panic(err)
 	}
 
-	_ = context.Background()
-	for token := range strings.FieldsSeq(mockStream) {
-		_, err := gw.Write([]byte(token + " "))
-		if err != nil {
-			if failure, ok := errors.AsType[*guardy.PolicyFailure](err); ok {
-				fmt.Println("Stream blocked:", failure.Decision.Code, failure.Decision.SafeMessage)
-				return
-			}
-			if errors.Is(err, guardy.ErrBlocked) {
-				fmt.Println("Stream blocked: forbidden word detected")
-				return
-			}
-			fmt.Println("Error:", err)
-			return
-		}
+	// Preserve the producer's exact bytes. Joining fields would discard LF.
+	// Line-local editors can use strings.ReplaceAll on the original record.
+	// ReleaseValidatedUnits cannot enforce a rule spanning several lines.
+	// Use ReleaseWholeResponse with room for the full document when a prefix
+	// must stay private until all checks pass.
+	if _, err = io.Copy(gw, strings.NewReader(mockStream)); err != nil {
+		fmt.Println("Stream input error:", err)
+		return
 	}
 	if _, err := gw.Complete(context.Background()); err != nil {
 		if failure, ok := errors.AsType[*guardy.PolicyFailure](err); ok {
-			fmt.Println("Stream blocked on close:", failure.Decision.Code)
+			fmt.Println("Stream blocked on completion:", failure.Decision.Code)
 			return
 		}
 		if errors.Is(err, guardy.ErrBlocked) {
-			fmt.Println("Stream blocked on close")
+			fmt.Println("Stream blocked on completion")
 			return
 		}
-		fmt.Println("Close error:", err)
+		fmt.Println("Completion error:", err)
 		return
 	}
 	fmt.Println("Stream OK:", out.String())

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -353,7 +354,9 @@ func (s *StreamProcessor) releasePending(ctx context.Context, final bool) error 
 		if n > s.cfg.MaxUnitBytes {
 			return s.fail(StreamLimit, ErrStreamUnitLimit, DecisionFromReport(nil))
 		}
-		if err := s.validateAndRelease(ctx, s.pending.prefix(n), stage); err != nil {
+		unit := s.pending.prefix(n)
+		tail := final && n == s.pending.size && !strings.HasSuffix(unit, "\n")
+		if err := s.validateAndRelease(ctx, unit, stage, tail); err != nil {
 			return err
 		}
 		s.pending.consume(n)
@@ -440,18 +443,6 @@ func (s *StreamProcessor) nextJSONUnit(final bool) (int, StreamStage, error) {
 	return n, StreamUnit, nil
 }
 
-func newlineUnitBoundary(p []byte, final bool) int {
-	for i, b := range p {
-		if b == '\n' {
-			return i + 1
-		}
-	}
-	if final {
-		return len(p)
-	}
-	return 0
-}
-
 // Complete is a trusted producer success signal. It never derives completion
 // from payload content. Repeated terminal calls return the original outcome.
 func (s *StreamProcessor) Complete(ctx context.Context) (StreamOutcome, error) {
@@ -467,7 +458,7 @@ func (s *StreamProcessor) Complete(ctx context.Context) (StreamOutcome, error) {
 		if s.pending.size > s.cfg.MaxUnitBytes {
 			return s.outcome, s.fail(StreamLimit, ErrStreamUnitLimit, DecisionFromReport(nil))
 		}
-		if err := s.validateAndRelease(ctx, s.pending.prefix(s.pending.size), StreamFinal); err != nil {
+		if err := s.validateAndRelease(ctx, s.pending.prefix(s.pending.size), StreamFinal, false); err != nil {
 			return s.outcome, err
 		}
 	} else if err := s.releasePending(ctx, true); err != nil {
@@ -528,7 +519,8 @@ func (s *StreamProcessor) DeliverFallback(ctx context.Context) (StreamOutcome, e
 	if int64(len(candidate)) > s.cfg.MaxInputBytes {
 		return s.fallbackFailure(outcome, StreamLimit, errors.New("guardy: fallback input limit"))
 	}
-	if !s.validRepresentation(candidate) {
+	tail := !strings.HasSuffix(candidate, "\n")
+	if !s.validRepresentation(candidate, tail) {
 		category := StreamMalformed
 		if s.cfg.Profile == ReleaseValidatedUnits && !s.cfg.JSONValues && utf8.ValidString(candidate) {
 			category = StreamUnsupported // Valid text containing more than one release unit.
@@ -572,7 +564,7 @@ func (s *StreamProcessor) DeliverFallback(ctx context.Context) (StreamOutcome, e
 	if !ok {
 		return s.fallbackFailure(outcome, StreamBlocked, ErrBlocked)
 	}
-	if !s.validRepresentation(value) {
+	if !s.validRepresentation(value, tail) {
 		return s.fallbackFailure(outcome, StreamFault, ErrInvalidStreamUnit)
 	}
 	if s.cfg.Profile != ReleaseWholeResponse && len(value) > s.cfg.MaxUnitBytes {
@@ -585,6 +577,11 @@ func (s *StreamProcessor) DeliverFallback(ctx context.Context) (StreamOutcome, e
 }
 
 func (s *StreamProcessor) writeFallback(outcome StreamOutcome, stage StreamStage, value string) (StreamOutcome, error) {
+	if s.omittedLine(value) {
+		outcome.Category = StreamSuccess
+		s.observeOutcome(outcome, stage)
+		return outcome, nil
+	}
 	n, err := io.WriteString(s.writer, value)
 	if n < 0 || n > len(value) {
 		return s.fallbackFailure(outcome, StreamTransport, errors.New("guardy: invalid fallback byte count"))
@@ -624,7 +621,7 @@ func (s *StreamProcessor) fallbackFailure(
 
 // validRepresentation applies the same wire-unit shape to source, transformed
 // output and separately checked fallback. Whole-response has no unit framing.
-func (s *StreamProcessor) validRepresentation(value string) bool {
+func (s *StreamProcessor) validRepresentation(value string, tail bool) bool {
 	if !utf8.ValidString(value) {
 		return false
 	}
@@ -642,14 +639,22 @@ func (s *StreamProcessor) validRepresentation(value string) bool {
 		}
 		return true
 	}
-	return s.cfg.Profile != ReleaseValidatedUnits || newlineUnitBoundary([]byte(value), true) == len(value)
+	if s.cfg.Profile != ReleaseValidatedUnits || value == "" {
+		return true
+	}
+	lf := strings.IndexByte(value, '\n')
+	return lf == len(value)-1 || (tail && lf < 0)
 }
 
-func (s *StreamProcessor) validateAndRelease(parent context.Context, value string, stage StreamStage) error {
+func (s *StreamProcessor) omittedLine(value string) bool {
+	return value == "" && s.cfg.Profile == ReleaseValidatedUnits && !s.cfg.JSONValues
+}
+
+func (s *StreamProcessor) validateAndRelease(parent context.Context, value string, stage StreamStage, tail bool) error {
 	if !utf8.ValidString(value) {
 		return s.fail(StreamIncomplete, errors.New("guardy: invalid UTF-8"), DecisionFromReport(nil))
 	}
-	if !s.validRepresentation(value) {
+	if !s.validRepresentation(value, tail) {
 		return s.fail(StreamMalformed, ErrInvalidStreamUnit, DecisionFromReport(nil))
 	}
 	ctx, cancel := context.WithTimeout(context.WithValue(parent, streamStageKey{}, stage), s.cfg.ValidationTimeout)
@@ -676,7 +681,7 @@ func (s *StreamProcessor) validateAndRelease(parent context.Context, value strin
 	if !ok {
 		return s.fail(StreamBlocked, ErrBlocked, delivery.Decision)
 	}
-	if !s.validRepresentation(approved) {
+	if !s.validRepresentation(approved, tail) {
 		return s.fail(StreamFault, ErrInvalidStreamUnit, delivery.Decision)
 	}
 	if s.cfg.Profile != ReleaseWholeResponse && len(approved) > s.cfg.MaxUnitBytes {
@@ -686,6 +691,9 @@ func (s *StreamProcessor) validateAndRelease(parent context.Context, value strin
 		return s.fail(StreamLimit, errors.New("guardy: output limit"), delivery.Decision)
 	}
 	s.outcome.Decision = delivery.Decision
+	if s.omittedLine(approved) {
+		return nil
+	}
 	s.outcome.Sequence++
 	n, writeErr := io.WriteString(s.writer, approved)
 	if n < 0 || n > len(approved) {

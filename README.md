@@ -205,7 +205,15 @@ buffering. Unit JSON requires object/array for original, transformed and fallbac
 values; whole-response JSON accepts one valid value, including scalars. Expanded
 unit output is bounded by MaxUnitBytes and whole output by MaxOutputBytes. JSON
 framing whitespace counts toward the preceding unit; pending must exceed unit cap
-by a byte. Transformed/fallback newline output must remain one self-contained unit.
+by a byte.
+
+For `ReleaseValidatedUnits` with `JSONValues=false`, keep exactly one trailing
+LF on each nonempty edited line that originally ended in LF. Removing the
+entire approved line skips the write. Removing just its LF faults before
+writing. Only `Complete` may release an unterminated tail. A separate fallback
+may be one such tail. Line checks cannot approve the combined response.
+Use `ReleaseWholeResponse` with budgets for the full document when a rule
+spans lines or a rejected response must leave no visible prefix.
 
 Pending allocation capacity stays within MaxPendingBytes; PeakPendingBytes measures
 reserved pending capacity, not all process/validator allocations. Incremental framing

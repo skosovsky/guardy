@@ -139,6 +139,29 @@ Short writes terminate as transport failure and never retry automatically. Abort
 before whole-response release emits nothing. Transport failure after approval may
 leave an irreversible prefix. This is reflected in the terminal outcome.
 
+### Text records in ReleaseValidatedUnits
+
+With JSONValues=false the source and approved record must be valid UTF-8.
+The LF byte ends the record, including in CRLF. The following rules apply
+before the writer or its counters are touched.
+
+| Input or decision | Approved output | Effect |
+|---|---|---|
+| Record ending in LF | Nonempty with exactly one LF at the end | Write one record. A lone LF counts as one byte. |
+| Record ending in LF | Nonempty without the final LF, or with an interior LF | StreamFault with ErrInvalidStreamUnit. |
+| Last unterminated record | One record with optional final LF | Release only on trusted Complete. Close discards the pending tail. |
+| Any approved record | Empty string | Omit it. No writer call, Sequence increment or unit write event. |
+| Denial or system failure | Even an empty result | Keep the failure and the previously written prefix. |
+
+An interior LF in a transformed tail also faults. The terminal observer sees
+the final totals even when all records were omitted. After StreamBlocked,
+DeliverFallback checks its own single source record and its transformed output
+under the same rules. It accepts a standalone tail without Complete, shares
+the remaining output budget and reports a separate terminal outcome even on
+omission. It cannot replace the primary outcome or run twice.
+Use ReleaseWholeResponse when decisions depend on multiple lines or a
+prefix must never escape before approval.
+
 UTF-8 validity and optional JSON framing/schema checks are separate from policy.
 Final-only validators are suitable for whole-response, not unit mode. Capabilities
 are caller claims and cannot prove semantic detector quality.
