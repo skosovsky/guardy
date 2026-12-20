@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 
 	"github.com/skosovsky/guardy"
 	"github.com/skosovsky/guardy/ext"
@@ -16,6 +18,27 @@ type agentCall struct {
 }
 
 func main() {
+	in := agentCall{
+		ToolName: "lookup",
+		ToolArgs: json.RawMessage(`{"user":"alice","email":"alice@example.com"}`),
+	}
+	if err := writeApproved(context.Background(), os.Stdout, in); err != nil {
+		os.Exit(1)
+	}
+}
+
+func writeApproved(ctx context.Context, dst io.Writer, in agentCall) error {
+	// Validate the original bytes before the text rule sees the document.
+	args := guardy.MustCompileJSONArgs(guardy.MustNewPipeline[string](), nil)
+	checked, err := args.Validate(ctx, nil, string(in.ToolArgs))
+	if err != nil {
+		return err
+	}
+	if checked.Decision.Disposition != guardy.DispositionNone {
+		return guardy.ErrBlocked
+	}
+	in.ToolArgs = json.RawMessage(checked.SanitizedRaw)
+
 	piiV := ext.MustPIIValidator(
 		ext.WithAction(guardy.ActionRedact),
 		ext.WithCode("PII_IN_TOOL_ARGS"),
@@ -30,23 +53,20 @@ func main() {
 	)
 
 	pipeline := guardy.MustNewPipeline(guardy.WithSequential(toolArgsGuard))
-	in := agentCall{
-		ToolName: "lookup",
-		ToolArgs: json.RawMessage(`{"user":"alice","email":"alice@example.com"}`),
-	}
-	result, err := pipeline.Run(context.Background(), nil, in)
+	result, err := pipeline.Run(ctx, nil, in)
 	if err != nil {
-		panic(err)
+		return err
 	}
 	decision := result.PolicyDecision()
 	if decision.Disposition != guardy.DispositionNone {
-		return
+		return guardy.ErrBlocked
 	}
-	fmt.Println("Disposition:", decision.Disposition)
-	fmt.Println("Code:", decision.Code)
-	out := result.Output
-	fmt.Println("Tool args:", string(out.ToolArgs))
-	if !json.Valid(out.ToolArgs) {
-		panic("tool args must remain valid JSON")
-	}
+	_, err = fmt.Fprintf(
+		dst,
+		"Disposition: %s\nCode: %s\nTool args: %s\n",
+		decision.Disposition,
+		decision.Code,
+		result.Output.ToolArgs,
+	)
+	return err
 }

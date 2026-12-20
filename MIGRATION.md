@@ -429,7 +429,10 @@ Use `ArgsPipeline`, `Map` and `MapJSONRawMessage` for type-safe argument validat
 ## Migration: `MapJSONRawMessage`
 
 - **Broken JSON after redact:** branch on `CodeJSONRedactCorrupted`, not `CodeJSONInvalid` (parse/bind errors).
-- **Struct tool args:** `NewPipeline[MyDTO]` + `MapJSONRawMessage`; see `examples/agent_tool_args`.
+- **Struct tool args:** validate the source object with `CompileJSONArgs`
+  before `MapJSONRawMessage`. Only pass approved `SanitizedRaw` to the
+  mapper. A successful PII check alone cannot establish valid JSON or UTF-8.
+  See [agent_tool_args](examples/agent_tool_args/main.go).
 
 ### Earlier redesign highlights
 
