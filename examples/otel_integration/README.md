@@ -2,13 +2,13 @@
 
 Run `go run .` for the streaming example and `go test -race -run TestUnsampledSink -v .` for the in-memory SDK control. The host owns both providers.
 
-| Dependency | Prior profile | Tested extension and example |
+| Dependency | Guardy v0.14.3 | Guardy v0.15.0 extension and example |
 | --- | --- | --- |
 | `otel`, `otel/metric`, `otel/trace`, `otel/log`, `otel/sdk`, `otel/sdk/metric` | v1.47.0 | v1.48.0 |
 | `auto/sdk` | v1.2.1 | v1.2.2 |
 | `otel/metric/x` | v0.69.0 in extension | v0.70.0 |
 | `go.yaml.in/yaml/v3` | v3.0.5 | v3.0.6 |
-| `golang.org/x/sys` | v0.51.0 | v0.51.0 |
+| `golang.org/x/sys` | v0.48.0 | v0.51.0 |
 | `github.com/rogpeppe/go-internal` | v1.14.1 | Absent after tidy in both modules, v1.16.0 in the workspace |
 
 The OTel paths above start with `go.opentelemetry.io/`. The host can use

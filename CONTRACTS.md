@@ -649,14 +649,18 @@ setup cannot roll back provider effects. Per-call telemetry is not delivery appr
 
 ### Validator telemetry
 
-One call is one entry into the wrapped validator. Cancellation before entry
-emits nothing. These measurements do not establish delivery to a sink.
+One call is one entry into the wrapped validator. A skipped validator emits
+nothing. When the context is already cancelled, sequential and policy
+checks skip the call. A parallel-only pipeline still invokes the validator
+with that context. If it returns ctx.Err(), the wrapper reports a fault.
+Cancellation noticed by the pipeline after a successful return does not
+retroactively change the recorded call. These measurements do not establish delivery to a sink.
 
-| Signal | Sequential | Parallel | Value |
-| --- | --- | --- | --- |
-| `guardy.validator.calls` | Yes | Yes | Int64 counter adds 1 per call |
-| `guardy.validator.latency_ms` | Yes | Yes | Float64 histogram records one duration in milliseconds |
-| `guardy.validator.parallel` | No | Yes | Child of the current span when traced |
+| Signal | Sequential | Policy | Parallel | Value |
+| --- | --- | --- | --- | --- |
+| `guardy.validator.calls` | Yes | Yes | Yes | Int64 counter adds 1 per call |
+| `guardy.validator.latency_ms` | Yes | Yes | Yes | Float64 histogram records one duration in milliseconds |
+| `guardy.validator.parallel` | No | No | Yes | Child of the current span when traced |
 
 `WithMeter(nil)` disables both metrics. `WithTracer(nil)` disables spans.
 Neither changes validation. A sampler can drop the span while both metric
@@ -671,14 +675,15 @@ points and the decision remain available.
 | Nonfatal shadow block | none | pass | false | Ok |
 | System fault even without a Go error, invalid report, returned error including cancellation, panic | system_fault | system_fault | true | Error |
 
-The parallel status descriptions are `ok` and `validator error`. The wrapper
+SDK v1.48.0 exports `Ok` with an empty description and `Error` with
+`validator error`. The wrapper
 finishes its span without recording an exception event and leaves panic
 recovery to the pipeline. Orchestration errors detected after the validator
 returns are outside this measurement.
 
 | Shared span and metric attributes | Source and bounds |
 | --- | --- |
-| `guardy.phase` | `sequential` or `parallel` |
+| `guardy.phase` | `sequential`, `policy` or `parallel` |
 | `guardy.disposition`, `guardy.error`, `guardy.outcome` | Effective decision as above |
 | `guardy.observed_disposition`, `guardy.observation` | Decision with shadow disabled and observation flag. A nonfatal shadow block records `terminal_deny` and true. Execution errors record `system_fault` and false. |
 | `guardy.action`, `guardy.severity` | Report action if present, severity only for low, medium, high or critical |

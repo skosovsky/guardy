@@ -54,7 +54,14 @@ func (c capture) attributes(t *testing.T, wantSpans, wantMetrics int, status cod
 		t.Fatalf("spans=%d want %d", len(spans), wantSpans)
 	}
 	var sets []attribute.Set
+	description := ""
+	if status == codes.Error {
+		description = "validator error"
+	}
 	for _, span := range spans {
+		if span.Status.Description != description {
+			t.Fatalf("unexpected description %q", span.Status.Description)
+		}
 		if span.Name != "guardy.validator.parallel" || span.Status.Code != status || len(span.Events) != 0 {
 			t.Fatalf("unexpected span %+v", span)
 		}
@@ -218,5 +225,70 @@ func TestApprovedCodeAndOmittedValidator(t *testing.T) {
 				t.Fatal(attrs.ToSlice())
 			}
 		}
+	}
+}
+
+func TestPhaseEntryAndCancellation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		phase        string
+		cancelled    bool
+		calls, spans int
+	}{
+		{"sequential", true, 0, 0},
+		{"policy", true, 0, 0},
+		{"policy", false, 1, 0},
+		{"parallel", true, 1, 1},
+		{"parallel", false, 1, 1},
+	} {
+		t.Run(tc.phase, func(t *testing.T) {
+			t.Parallel()
+			c := newCapture(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			calls := 0
+			rule := guardy.ValidatorFunc[string](func(ctx context.Context, s string) (string, *guardy.Report, error) {
+				calls++
+				return s, &guardy.Report{Action: guardy.ActionPass}, ctx.Err()
+			})
+			p := phasePipeline(tc.phase, rule).MustUse(MustMiddleware[string](c.opts...))
+			if tc.cancelled {
+				cancel()
+			}
+
+			_, err := p.Run(ctx, guardy.MapScope{"subject": "PRIVATE-scope"}, "PRIVATE-input")
+
+			if calls != tc.calls || errors.Is(err, context.Canceled) != tc.cancelled || (!tc.cancelled && err != nil) {
+				t.Fatalf("calls=%d err=%v", calls, err)
+			}
+			status := codes.Ok
+			if tc.cancelled {
+				status = codes.Error
+			}
+			for _, attrs := range c.attributes(t, tc.spans, tc.calls*2, status) {
+				phase, _ := attrs.Value("guardy.phase")
+				fault, _ := attrs.Value("guardy.error")
+				if phase.AsString() != tc.phase || fault.AsBool() != tc.cancelled {
+					t.Fatal(attrs.ToSlice())
+				}
+			}
+		})
+	}
+}
+
+func phasePipeline(phase string, rule guardy.Validator[string]) *guardy.Pipeline[string] {
+	switch phase {
+	case "sequential":
+		return guardy.MustNewPipeline(guardy.WithSequential(rule))
+	case "policy":
+		return guardy.MustNewPipeline(guardy.WithPolicyValidators(guardy.MustPolicyFuncWithScope(nil,
+			func(ctx context.Context, s string, scope guardy.ExecutionScope) (string, *guardy.Report, error) {
+				if subject, ok := scope.Lookup("subject"); !ok || subject != "PRIVATE-scope" {
+					return "", nil, errors.New("missing test subject")
+				}
+				return rule.Validate(ctx, s)
+			})))
+	default:
+		return guardy.MustNewPipeline(guardy.WithParallel(rule))
 	}
 }

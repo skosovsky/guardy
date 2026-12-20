@@ -77,7 +77,7 @@ type recorder[T any] struct {
 	latency metric.Float64Histogram
 }
 
-// NewMiddleware builds ValidatorMiddleware with sequential phase metrics and parallel phase tracing.
+// NewMiddleware builds ValidatorMiddleware with metrics for every phase and tracing for parallel calls.
 // It exports canonical per-call decisions, not final delivery or an authorization ledger.
 // Its own partial/unit/final support never upgrades delegate or inner middleware capabilities.
 // Instrument setup errors return nil middleware and a safe ConfigurationError with
