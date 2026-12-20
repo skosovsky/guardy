@@ -116,7 +116,7 @@ Update the integration as follows.
 - Authorize the recipient/session before token lookup, enforce vault expiry in
   the host, then run a fresh destination guard on the restored output.
 
-[Before/after wiring, executable example and limits](integration/downstream/README.md)
+[Adapter wiring, executable examples and limits](integration/downstream/README.md)
 cover these changes. No automatic retries, IAM or provenance trust upgrades are
 introduced. Source and published semantic conformance are independently exercised
 by CI; fixtures do not certify live providers or production authorization.

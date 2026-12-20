@@ -88,3 +88,29 @@ func verifyRejected[T any](t *testing.T, binder toolsy.ArgsBinder[T], schema map
 		t.Fatalf("err=%v approvals=%d calls=%d", err, approvals, calls)
 	}
 }
+
+func TestIntegrationTypedNilScopeFailure(t *testing.T) {
+	t.Parallel()
+	var failure *g.PolicyFailure
+	binder, err := d.NewArgsBinder[sampleArgs](g.MustNewPipeline[string](), g.MustNewPipeline[string](),
+		func(context.Context) (g.ExecutionScope, error) { return nil, failure })
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := newTool(t, binder, func(toolsy.ValidatedArgs[sampleArgs]) (toolsy.ToolResult[string, string], error) {
+		t.Fatal("unexpected call")
+		return toolsy.NewToolResult[string, string](""), nil
+	}, nil)
+
+	err = tool.Execute(
+		t.Context(),
+		nil,
+		toolsy.ToolInput{ArgsJSON: []byte(`{"value":"ok"}`)},
+		func(toolsy.Chunk) error { return nil },
+	)
+
+	mapped, ok := toolsy.AsToolError(err)
+	if !ok || mapped.Code != toolsy.CodeInternal || mapped.Retryable || !errors.Is(err, failure) {
+		t.Fatalf("got %v", err)
+	}
+}

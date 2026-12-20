@@ -25,7 +25,7 @@ func MapArgsError(err error) *toolsy.ToolError {
 		code, message = toolsy.CodeTimeout, "argument validation timed out"
 	case errors.Is(err, context.Canceled):
 		message = "argument validation canceled"
-	case errors.As(err, &failure):
+	case errors.As(err, &failure) && failure != nil:
 		switch {
 		case failure.Decision.IsSystemFault():
 		case failure.Decision.IsTerminal():

@@ -62,7 +62,10 @@ The [host example](example_test.go) uses `WithArgsCodec` for an update with
 
 The host supplies an immutable operation ID and an approved snapshot from
 trusted state. Construct a fresh wrapper per invocation. Only the initial
-request uses nil approval. Stop a resume if the snapshot is unavailable.
+request uses nil approval. Stop a resume if the snapshot, grant ID or stored grant is unavailable.
+The in-memory example checks presence before entering the profile, since
+a missing grant would otherwise trigger another approval request. Only
+toolsy can claim the grant and check its binding and validity.
 The wrapper compares the current operation ID, canonical argument bytes
 and serialized schema after the last transforming middleware. It never
 issues a grant. A mismatch stops before the execution profile. A matching
@@ -105,10 +108,10 @@ noncorrectable `ResultContractError`; never remap it as an argument correction o
 rerun the handler. To transform an output, guard its value before returning a tool
 result and deliver the approved destination projection. Carry effect/control
 metadata separately for the host; serialize only the approved wire payload,
-never the result/chunk/guard wrapper as a whole. `recipes_test.go` exercises this
+never the result/chunk/guard wrapper as a whole. `recipes_e2e_test.go` exercises this
 through real tool execution with effect counters and sink assertions.
 
-The restore recipe in `recipes_test.go` uses host-owned recipient/session/expiry
+The restore recipe in `recipes_e2e_test.go` uses host-owned recipient/session/expiry
 checks before vault lookup, then fresh facts and destination policy after restore.
 Tokens are keys, not permissions. Vault lifecycle/isolation, authorization and
 atomic action binding belong to the host. Claims in model input, summaries and

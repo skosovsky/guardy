@@ -149,7 +149,7 @@ func (h *approvalHost) approve(t *testing.T, pending *toolsy.PendingApprovalErro
 
 func (h *approvalHost) run(t *testing.T, s updateScenario, id string) error {
 	t.Helper()
-	if id == "resume" && h.approved == nil {
+	if id == "resume" && !h.hasResumeState() {
 		return errors.New("missing approved update")
 	}
 	binder := mustUpdateBinder(
@@ -226,4 +226,44 @@ func mustUpdateBinder(t *testing.T, facts g.ScopeFactory) toolsy.ArgsBinder[upda
 		t.Fatal(err)
 	}
 	return binder
+}
+
+func TestIntegrationMissingResumeStateStops(t *testing.T) {
+	t.Parallel()
+	for _, missing := range []string{"id", "store", "snapshot"} {
+		t.Run(missing, func(t *testing.T) {
+			t.Parallel()
+			h := newApprovalHost(t)
+			original := updateScenario{"op", originalUpdate, []string{"update"}, false}
+			err := h.run(t, original, "initial")
+			var pending *toolsy.PendingApprovalError
+			if !errors.As(err, &pending) {
+				t.Fatal(err)
+			}
+			h.approve(t, pending)
+			switch missing {
+			case "id":
+				h.grant = ""
+			case "store":
+				h.store = toolsy.NewMemoryOperationStore()
+			case "snapshot":
+				h.approved = nil
+			}
+
+			err = h.run(t, original, "resume")
+
+			if err == nil || errors.As(err, &pending) || h.prepared != 1 || h.effects != 0 {
+				t.Fatalf("err=%v prepared=%d effects=%d", err, h.prepared, h.effects)
+			}
+		})
+	}
+}
+
+// A presence check only. The operation profile still verifies and claims the grant.
+func (h *approvalHost) hasResumeState() bool {
+	if h.approved == nil || h.grant == "" || h.store == nil {
+		return false
+	}
+	_, ok := h.store.Snapshot().Grants[h.grant]
+	return ok
 }
