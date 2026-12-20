@@ -508,3 +508,38 @@ correction. Shadow observes only non-fatal policy blocks. The shadow observer's
 Decision describes the violation without suppression; its Report retains ShadowMode.
 ShouldStop/ShouldRetry, ApplyControlDefaults and ext.ValidatorOption were removed;
 use disposition methods, FinishReport and ext.Option.
+
+### Moving rules off JSON strings
+
+In [agent_tool_args](examples/agent_tool_args/choice_test.go), remove the
+repeated string rule from the input and final stages. Keep the raw checks
+for obsolete `start` (including null), exact names and explicit zero values
+before `omitempty`. Move the exclusive choice into `ValidatePostBind`.
+Keep the independent wire budget. Run `go test -v ./...` in that module.
+
+| Input | Extra parses before / after | Method calls after | Handler calls before / after |
+|---|---|---|---|
+| `{"slot_ref":"a"}` | 2 / 0 | 1 | 1 / 1 |
+| `{"more":true}` | 2 / 0 | 1 | 1 / 1 |
+| `{}` | 1 / 0 | 1 | 0 / 0 |
+| `{"more":true,"slot_ref":"a"}` | 1 / 0 | 1 | 0 / 0 |
+
+Both invalid choices stay retryable. The method sets `POST_BIND_VIOLATION`
+where the string rule left the code empty. A valid choice still requires
+fresh host authorization and a current offer.
+
+In [struct_validation](examples/struct_validation/domain_test.go), replace
+both string domain checks with one typed policy after successful
+`args.Validate`. Run `go test -v ./...` there. The accepted query takes
+zero extra domain parses instead of two. The host passes the current scope
+to both steps. The typed pipeline checks its own requirements at Run time,
+after binding and final validation. An absent profile or cancellation is
+a system fault. A disallowed normalized key is a terminal denial.
+Do not retain or mutate the policy input. Copy pointers, maps and slices
+before inspection and reject any change to the value or its encoded bytes.
+
+We found one independent rule needing both a typed argument and scope.
+Sharing that rule between two tools counts once. The offer invariant uses
+only the argument. Keep the separate pipeline. There is no
+`WithArgsBoundCheck` option. Counts exclude shared shape checks, binding
+and serialization and say nothing about elapsed time.

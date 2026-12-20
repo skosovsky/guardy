@@ -516,3 +516,22 @@ All API changes and earlier transitions are in [MIGRATION.md](MIGRATION.md).
 This guide describes the current candidate, without claiming it has been published.
 
 [License](LICENSE).
+
+### Check arguments once per business rule
+
+Run `go test -v ./...` inside each example module.
+
+* [Offer selection](examples/agent_tool_args/choice.go) checks field presence
+  and spelling on raw JSON, then uses `ValidatePostBind` to require exactly
+  one of `more=true` and a nonblank `slot_ref`. The final guard checks the
+  encoded size. Recheck authorization and the live offer at execution.
+* [Catalog lookup](examples/struct_validation/domain.go) validates the wire
+  schema, binds an external type, and checks the final schema and size.
+  Before calling the handler, run a read-only `Pipeline[catalog.Query]`
+  with `NewPolicyFuncWithScope` and the current host profile. Compare a
+  normalized catalog key, preserve the original checked bytes and dispatch
+  only that immutable string. This synthetic key never selects a network host.
+
+Both examples remove two extra JSON parses per accepted fixture from the
+business rule. Shape checks, binding and encoding still run. See the
+[migration measurements](MIGRATION.md#moving-rules-off-json-strings).

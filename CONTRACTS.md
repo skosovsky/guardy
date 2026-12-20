@@ -29,6 +29,24 @@ host orchestration and opt-in diagnostics; do not expose the whole failure to us
 
 ## Argument boundaries
 
+Keep three checks separate. Before any lossy transformation or binding,
+check exact JSON property names, deprecated field presence (even null),
+unknown fields and distinctions such as omission versus an explicit zero
+that omitempty could erase. Applications define these rules. The Go JSON
+decoder alone can accept case variants and ignore unknown names.
+
+Use ValidatePostBind for a local invariant on an owned type. For an external
+type, run a read-only Pipeline[T] with current host-supplied ExecutionScope
+after successful ArgsPipeline.Validate and before dispatch. Input fields
+cannot supply trust. WithArgsFinalGuard independently checks the encoded
+bytes. A later typed policy must preserve both the checked value and its
+canonical representation. No mutation, retention or concurrent use of nested
+references is allowed. Isolate callbacks and dispatch an immutable snapshot.
+
+The host checks current offer availability, reauthorizes the recipient and
+operation and admits the action at execution time. Bind this check atomically
+to execution in a concurrent application. Any change requires fresh checks.
+
 Raw validation precedes bind. Post-bind validation runs once for value and pointer
 types; nil pointer arguments fail with a correction decision. Canonical encoding
 occurs after all mutations. An optional final guard validates canonical bytes and
