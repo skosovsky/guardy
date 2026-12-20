@@ -10,9 +10,20 @@ import (
 	"unicode/utf8"
 )
 
-// Decode reads exactly one JSON value, rejects duplicate object keys and keeps
+func checkEncoding(input string) error {
+	if !utf8.ValidString(input) {
+		return errors.New("invalid UTF-8 in JSON document")
+	}
+	return nil
+}
+
+// Decode requires valid UTF-8 before reading any JSON tokens.
+// It reads exactly one JSON value, rejects duplicate object keys and keeps
 // numbers as [json.Number]. Null and scalar top-level values are valid documents.
 func Decode(input string) (any, error) {
+	if err := checkEncoding(input); err != nil {
+		return nil, err
+	}
 	decoder := json.NewDecoder(strings.NewReader(input))
 	decoder.UseNumber()
 	value, err := readValue(decoder)
@@ -26,6 +37,7 @@ func Decode(input string) (any, error) {
 }
 
 // Bind applies Decode's syntax contract before binding into caller-owned types.
+// Invalid UTF-8 is rejected before scanning keys or modifying target.
 // Interface values retain [json.Number]; explicit numeric types follow encoding/json.
 func Bind(input string, target any) error {
 	if err := validateBindingDocument(input); err != nil {
@@ -44,6 +56,9 @@ func Bind(input string, target any) error {
 // invalid documents retain Decode's diagnostic errors without constructing two
 // independent sets of standard-library syntax errors.
 func validateBindingDocument(input string) error {
+	if err := checkEncoding(input); err != nil {
+		return err
+	}
 	scanner := bindingScanner{input: input, pos: 0, duplicate: false}
 	if !scanner.value(0) {
 		if scanner.duplicate {
@@ -167,10 +182,10 @@ func (s *bindingScanner) value(depth int) bool {
 
 func (s *bindingScanner) key(start, end int, escaped bool) string {
 	plain := s.input[start+1 : end-1]
-	if !escaped && utf8.ValidString(plain) {
+	if !escaped {
 		return plain
 	}
-	// Match encoding/json's escapes, surrogate and invalid UTF-8 replacement.
+	// Match encoding/json's escapes and surrogate handling.
 	var decoded string
 	// The preliminary string scanner has already validated the quoted token.
 	_ = json.Unmarshal([]byte(s.input[start:end]), &decoded)

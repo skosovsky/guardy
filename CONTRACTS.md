@@ -447,6 +447,24 @@ error/cancellation contract does not add callback termination. Pipeline Validate
 panic recovery is specified under Pipeline callback faults; direct adapters retain
 their own callback contracts.
 
+### JSON input bytes
+
+Under RFC 8259 section 8.1, internal/jsondoc.Decode and Bind require valid
+UTF-8 for the entire document before tokenization, key comparison, fallback
+decoding or target mutation. They never repair malformed byte sequences.
+A literal U+FFFD and its JSON escape \ufffd remain valid. Escapes retain
+encoding/json semantics. One value including null or a scalar is allowed,
+duplicate keys are rejected, and interface numbers retain json.Number.
+
+Invalid schema or resource bytes fail construction. Invalid document bytes
+request correction by default before schema matching, leaf traversal or
+built-in argument binding. Never deliver the diagnostic original on refusal.
+WithArgsCodec replaces the built-in decoder. Its owner must check input bytes
+before decoding. MapJSONRawMessage checks a redacted replacement before
+injection. Use an explicit JSON rule to check the original input. A passing
+arbitrary inner validator does not establish well-formed JSON. Stream
+framing validates complete units separately and permits split UTF-8 input.
+
 ### Recursive JSON aggregation
 
 JSONRedact visits object keys in lexicographic Go string order and arrays in index

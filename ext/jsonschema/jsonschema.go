@@ -42,13 +42,13 @@ func WithJSONSchemaName(name string) Option {
 }
 
 // NewJSONSchemaValidator creates a validator from a JSON Schema string.
-// The schema is compiled once at creation time.
+// The schema must be UTF-8 and is compiled once at creation time.
 func NewJSONSchemaValidator(schema string, opts ...Option) (*JSONSchemaValidator, error) {
 	return NewJSONSchemaValidatorWithResources(schema, nil, opts...)
 }
 
 // NewJSONSchemaValidatorWithResources compiles with caller-owned JSON resources
-// keyed by absolute URI. Compilation never fetches network or filesystem resources.
+// encoded in UTF-8 and keyed by absolute URI. Compilation never fetches network or filesystem resources.
 // Drafts 4, 6, 7, 2019-09 and 2020-12 are supported; the default is 2020-12.
 func NewJSONSchemaValidatorWithResources(
 	schema string,
@@ -181,6 +181,7 @@ func buildConfig(opts ...Option) (ext.RuleConfig, error) {
 
 // Validate checks that input is valid JSON conforming to the schema.
 // Valid -> ActionPass. Invalid -> ActionRetry with Feedback (detailed message for LLM).
+// Invalid UTF-8 requests correction by default, before schema matching.
 func (j *JSONSchemaValidator) Validate(ctx context.Context, input string) (string, *guardy.Report, error) {
 	if err := ctx.Err(); err != nil {
 		return input, nil, err

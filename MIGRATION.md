@@ -1,3 +1,27 @@
+# JSON encoding in v0.15.0
+
+Fix invalid UTF-8 at the source. The standard decoder and binder now reject
+malformed bytes before parsing. A real U+FFFD and its JSON escape remain
+valid. Invalid schemas and resources fail construction. Invalid input
+documents request correction by default. Never deliver the returned
+original after rejection. For MapJSONRawMessage, validate the input with
+a JSON rule. An invalid replacement skips injection.
+
+WithArgsCodec replaces the built-in decoder. Check bytes before calling
+your decoder, including any fallback. For example, wrap a decoder for T
+with this check and supply a faithful encoder.
+
+```go
+func checked[T any](decode func(string, *T) error) func(string, *T) error {
+    return func(raw string, dst *T) error {
+        if !utf8.ValidString(raw) {
+            return errors.New("invalid UTF-8 in JSON document")
+        }
+        return decode(raw, dst)
+    }
+}
+```
+
 # Argument results in v0.15.0
 
 Read Value, Object and SanitizedRaw only after a nil error and

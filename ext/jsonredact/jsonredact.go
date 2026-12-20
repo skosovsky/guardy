@@ -37,7 +37,7 @@ func NewJSONRedactValidator(leaf LeafValidator, name string) *JSONRedactValidato
 	return &JSONRedactValidator{leafValidator: leaf, name: name}
 }
 
-// Validate implements [guardy.Validator[string]].
+// Validate rejects invalid UTF-8 before any leaf calls. Rejected output is diagnostic only.
 func (v *JSONRedactValidator) Validate(ctx context.Context, input string) (string, *guardy.Report, error) {
 	if err := ctx.Err(); err != nil {
 		return input, nil, err

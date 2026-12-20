@@ -70,6 +70,7 @@ func WithArgsFinalGuard[T any](final *Pipeline[string]) ArgsOption[T] {
 }
 
 // WithArgsCodec installs caller-owned bind/encode functions. Both are required.
+// A custom JSON decoder must reject invalid UTF-8 before decoding.
 // Encode must faithfully represent the bound value; custom codecs own this invariant.
 func WithArgsCodec[T any](decode func(string, *T) error, encode func(T) (string, error)) ArgsOption[T] {
 	return func(p *ArgsPipeline[T]) { p.decode, p.encode = decode, encode }

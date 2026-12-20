@@ -58,7 +58,7 @@ func TestBindEncodingJSONCompatibility(t *testing.T) {
 		`1e100`, `[]`, `{}`, `{"a":1,"nested":[{"a":2}]}`, `{ "a": 1, "nested": [ { "a": 2 } ] }`,
 		`{"a\"b":1,"a\\b":2,"\ud83d\ude00":3,"\ud800":4}`,
 		`{"values":[null,true,"x",[1,2],{"key":9007199254740993}]}`,
-		"{\"\xff\":1}", strings.Repeat("[", 10000) + "0" + strings.Repeat("]", 10000),
+		`{"�":1}`, strings.Repeat("[", 10000) + "0" + strings.Repeat("]", 10000),
 	} {
 		t.Run(rawName(raw), func(t *testing.T) {
 			// Arrange.
