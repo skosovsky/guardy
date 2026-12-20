@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -295,11 +296,14 @@ func TestLineCloseDiscardsTail(t *testing.T) {
 	}
 }
 
-type invalidLineCount struct{ calls, n int }
+type invalidLineCount struct {
+	calls, n int
+	cause    error
+}
 
 func (w *invalidLineCount) Write([]byte) (int, error) {
 	w.calls++
-	return w.n, nil
+	return w.n, w.cause
 }
 
 func TestLineFallbackInvalidCount(t *testing.T) {
@@ -332,5 +336,52 @@ func TestLineFallbackInvalidCount(t *testing.T) {
 			again == nil || primary.Category != StreamBlocked || stream.Outcome() != primary {
 			t.Errorf("count=%d attempts=%d writes=%d events=%d", n, out.Sequence, sink.calls, len(events))
 		}
+	}
+}
+
+func TestLineWriterCause(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{-1, 0, 1, 3, 4} {
+		for _, fallback := range []bool{false, true} {
+			checkLineWriterCause(t, n, fallback, io.ErrClosedPipe)
+			checkLineWriterCause(
+				t,
+				n,
+				fallback,
+				&PolicyFailure{Decision: Decision{Disposition: DispositionTerminalDeny}},
+			)
+			checkLineWriterCause(t, n, fallback, (*PolicyFailure)(nil))
+			checkLineWriterCause(t, n, fallback, (*ValidatorPanicError)(nil))
+		}
+	}
+}
+
+func checkLineWriterCause(t *testing.T, n int, fallback bool, cause error) {
+	t.Helper()
+	cfg := lineConfig("ok\n", "ok\n")
+	cfg.Delivery.Fallback = "ok\n"
+	sink := &invalidLineCount{n: n, cause: cause}
+	stream, err := CompileStream(sink, cfg)
+	if err != nil {
+		t.Fatal("compile")
+	}
+	var out StreamOutcome
+	if fallback {
+		if _, err = stream.Write([]byte("deny\n")); !errors.Is(err, ErrBlocked) {
+			t.Fatal("primary")
+		}
+		out, err = stream.DeliverFallback(t.Context())
+	} else {
+		_, err = stream.Write([]byte("ok\n"))
+		out = stream.Outcome()
+	}
+	_, again := stream.DeliverFallback(t.Context())
+	want := int64(n)
+	if n < 0 || n > 3 {
+		want = 0
+	}
+	if out.Decision.IsTerminal() || !errors.Is(err, cause) || out.Category != StreamTransport || out.Sequence != 1 ||
+		out.ReleasedBytes != want || out.Fallback != fallback || again == nil || sink.calls != 1 {
+		t.Errorf("count=%d fallback=%v cause=%v attempts=%d", n, fallback, errors.Is(err, cause), out.Sequence)
 	}
 }

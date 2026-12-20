@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/skosovsky/guardy/internal/errtree"
 	"github.com/skosovsky/guardy/internal/streamlimit"
 )
 
@@ -583,6 +584,22 @@ func (s *StreamProcessor) DeliverFallback(ctx context.Context) (StreamOutcome, e
 	return s.writeFallback(outcome, stage, value)
 }
 
+// writeApproved makes one attempt. A broken count cannot establish how many
+// bytes reached the sink. Keep the transport's cause even in that case.
+func writeApproved(w io.Writer, value string) (int64, error) {
+	n, err := io.WriteString(w, value)
+	if err != nil {
+		_, err = errtree.Protect(err)
+	}
+	if n < 0 || n > len(value) {
+		return 0, errors.Join(errors.New("guardy: invalid transport byte count"), err)
+	}
+	if err == nil && n != len(value) {
+		err = io.ErrShortWrite
+	}
+	return int64(n), err
+}
+
 func (s *StreamProcessor) writeFallback(outcome StreamOutcome, stage StreamStage, value string) (StreamOutcome, error) {
 	if s.omittedLine(value) {
 		outcome.Category = StreamSuccess
@@ -590,14 +607,8 @@ func (s *StreamProcessor) writeFallback(outcome StreamOutcome, stage StreamStage
 		return outcome, nil
 	}
 	outcome.Sequence = 1
-	n, err := io.WriteString(s.writer, value)
-	if n < 0 || n > len(value) {
-		return s.fallbackFailure(outcome, StreamTransport, errors.New("guardy: invalid fallback byte count"))
-	}
-	outcome.ReleasedBytes = int64(n)
-	if err == nil && n != len(value) {
-		err = io.ErrShortWrite
-	}
+	n, err := writeApproved(s.writer, value)
+	outcome.ReleasedBytes = n
 	outcome.Category = StreamSuccess
 	if err != nil {
 		return s.fallbackFailure(outcome, StreamTransport, err)
@@ -611,7 +622,7 @@ func (s *StreamProcessor) fallbackFailure(
 	category StreamCategory,
 	cause error,
 ) (StreamOutcome, error) {
-	if failure, ok := errors.AsType[*PolicyFailure](cause); ok {
+	if failure, ok := errors.AsType[*PolicyFailure](cause); ok && failure != nil && category != StreamTransport {
 		outcome.Decision = failure.Decision
 	}
 	if category == StreamTimeout || (outcome.Decision.Disposition == DispositionNone && category != StreamTransport) {
@@ -702,14 +713,8 @@ func (s *StreamProcessor) validateAndRelease(parent context.Context, value strin
 		return nil
 	}
 	s.outcome.Sequence++
-	n, writeErr := io.WriteString(s.writer, approved)
-	if n < 0 || n > len(approved) {
-		return s.fail(StreamTransport, errors.New("guardy: invalid transport byte count"), delivery.Decision)
-	}
-	s.outcome.ReleasedBytes += int64(n)
-	if writeErr == nil && n != len(approved) {
-		writeErr = io.ErrShortWrite
-	}
+	n, writeErr := writeApproved(s.writer, approved)
+	s.outcome.ReleasedBytes += n
 	if writeErr != nil {
 		return s.fail(StreamTransport, writeErr, delivery.Decision)
 	}
@@ -718,7 +723,7 @@ func (s *StreamProcessor) validateAndRelease(parent context.Context, value strin
 }
 
 func (s *StreamProcessor) fail(category StreamCategory, cause error, decision Decision) error {
-	if pf, ok := errors.AsType[*PolicyFailure](cause); ok {
+	if pf, ok := errors.AsType[*PolicyFailure](cause); ok && pf != nil && category != StreamTransport {
 		decision = pf.Decision
 	}
 	if category == StreamTimeout || decision.Disposition == DispositionNone {

@@ -154,7 +154,10 @@ capacity, including unused space; it does not measure total process allocation o
 transient validator/output values.
 Sequence counts attempted approved units. Released bytes count confirmed transport bytes.
 If a writer returns a negative count or more than the supplied length, the attempt
-still counts. No bytes from that call can be confirmed. This applies to fallback too.
+still counts. No bytes from that call can be confirmed. Preserve any simultaneous
+writer error for errors.Is and errors.As. A policy failure returned by the
+writer remains a transport cause and cannot change the approval decision
+into a denial. This applies to fallback too.
 Short writes terminate as transport failure and never retry automatically. Abort
 before whole-response release emits nothing. Transport failure after approval may
 leave an irreversible prefix. This is reflected in the terminal outcome.

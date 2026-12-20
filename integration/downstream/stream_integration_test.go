@@ -422,3 +422,37 @@ func TestIntegrationLimitDiagnostic(t *testing.T) {
 		}
 	}
 }
+
+type invalidCountSink struct{ count, calls int }
+
+func (s *invalidCountSink) Write([]byte) (int, error) {
+	s.calls++
+	return s.count, io.ErrClosedPipe
+}
+
+func TestIntegrationInvalidCountCause(t *testing.T) {
+	t.Parallel()
+	for _, profile := range []g.ReleaseProfile{g.ReleaseWholeResponse, g.ReleaseValidatedUnits} {
+		for _, n := range []int{-1, 5} {
+			ctx := t.Context()
+			sink := &invalidCountSink{count: n}
+			stream := textStream(ctx, prompty.OutcomeCompleted, nil, nil)
+
+			result, err := d.ConsumeTextStream(ctx, stream, sink, textConfig(profile))
+
+			if !errors.Is(err, io.ErrClosedPipe) || result.Route != d.TextDelivery ||
+				result.Outcome.Category != g.StreamTransport ||
+				result.Outcome.Sequence != 1 ||
+				result.Outcome.ReleasedBytes != 0 ||
+				sink.calls != 1 {
+				t.Errorf(
+					"profile=%s count=%d route=%s cause=%v",
+					profile,
+					n,
+					result.Route,
+					errors.Is(err, io.ErrClosedPipe),
+				)
+			}
+		}
+	}
+}
