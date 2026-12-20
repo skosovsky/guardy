@@ -422,6 +422,22 @@ behavior with deterministic mock scores, detector identity, errors and cooperati
 timeouts. Keep deterministic and semantic suites separate: mock conformance does
 not measure detector false positives/negatives or live-provider safety.
 
+## Boundary comparison in v0.15.0
+
+Replace `BoundaryCase.Invoke` with `New func() BoundaryRun`. Construct fresh
+adapter state, counters, mock actions and a sink inside each factory. Move the
+flat expectations into `Want` and pin Action, Code and ErrorClass as well.
+Set `NoError` explicitly on success. Use a public unique ID for Name.
+Empty suites and duplicate IDs now fail. Diagnostics omit actual and expected
+values, raw errors and reports. Investigate a failing category locally using
+synthetic data. Never log observations in CI.
+
+`StringBoundaryCases` still takes an invocation function. Allocate state
+inside that function and return the real decision and error. Defaults expect
+pass or block with empty Code and CanonicalRaw. Set the specific Want fields
+before running if your adapter returns different codes or bytes.
+See the [CI example](README.md#compare-policies-in-ci).
+
 ## Migration: typed scope, boundary contracts and delivery routing
 
 - **Breaking:** `Run(ctx, scope, input)` — remove `WithAttributes` / `AttributesFromContext`; declare `ScopeKey[T]` requirements and pass a host `ExecutionScope`.

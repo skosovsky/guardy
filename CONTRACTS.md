@@ -230,6 +230,33 @@ transforms, summaries, subagent responses and restored secrets retain host sourc
 restrictions until an explicit host declassification policy changes them. Zero retry budget
 means no retries; counters and execution of routes remain host-owned.
 
+## Boundary comparisons
+
+`guardytest.CompareBoundaryCases` validates two nonempty suites with the same
+unique public names matching `^[a-z][a-z0-9_-]{0,63}$`. Use fixed labels.
+Syntax cannot establish confidentiality. Supply independent expectations and
+identical synthetic inputs under each ID. Each factory must build fresh state
+and substitute local actions. The caller owns the adapter types, logging,
+callback termination and isolation of captured variables. Use a standard
+context and cooperate with cancellation. Never call a production sink.
+
+Runs are sequential by ascending ID, left then right. Invalid suite shape or
+parent cancellation returns an error without a report. For each differing ID,
+Changed compares observed results, Left and Right compare each result with
+its own Want. Field order is `action`, `disposition`, `code`, `error_class`,
+`handler_calls`, `canonical_raw`, `delivered`. Strings compare byte for byte,
+including empty strings. An expected difference alone returns a nil error.
+A failed expectation on either side returns the report and an error, even
+when both versions agree. Check both the error and the report in CI.
+`CheckBoundaryCases` applies the same expectations to one suite.
+
+Use NoError for nil. A failure requires a canonical PolicyFailure with matching
+action, disposition and code. Deadline and Canceled use errors.Is in that
+order, then Fault, Denied and Correction follow the disposition. Use ordinary
+finite error trees. A missing run, synchronous panic or unclassified error
+cannot satisfy an expectation. Only public IDs and field categories appear
+in differences. Application logs remain the caller's responsibility.
+
 ## Standard matcher and classifier limits
 
 Wordlists use maximal Unicode letter/number/mark/underscore runs consistently for

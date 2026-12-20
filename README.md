@@ -239,6 +239,62 @@ faults, not diagnostic strings. See [CONTRACTS.md](CONTRACTS.md#stream-release),
 [STREAM_MEASUREMENTS.md](STREAM_MEASUREMENTS.md), [examples/streaming_filter](examples/streaming_filter/main.go)
 and [examples/json_streaming](examples/json_streaming/main.go).
 
+## Compare policies in CI
+
+Put this test in a consumer module. Replace either factory's pipeline with the
+version under review. Keep inputs identical and specify each expected outcome
+independently. The test rejects even expected changes for manual review.
+
+```go
+package consumer_test
+
+import (
+    "bytes"
+    "context"
+    "testing"
+
+    g "github.com/skosovsky/guardy"
+    gt "github.com/skosovsky/guardy/guardytest"
+)
+
+func TestDelivery(t *testing.T) {
+    suite := func(build func() *g.Pipeline[string]) []gt.BoundaryCase {
+        return []gt.BoundaryCase{{
+            Name: "hello",
+            Want: gt.BoundaryExpectation{
+                Action: g.ActionPass, ErrorClass: gt.NoError,
+                HandlerCalls: 1, Delivered: "hello",
+            },
+            New: func() gt.BoundaryRun {
+                p := build()
+                var sink bytes.Buffer
+                calls := 0
+                send := func(s string) { calls++; sink.WriteString(s) }
+                return func(ctx context.Context) gt.BoundaryObservation {
+                    r, err := p.GuardDelivery(ctx, nil, g.NewUserTextPolicy("reader"), "hello")
+                    if s, ok := r.DeliverableValue(); ok { send(s) }
+                    return gt.BoundaryObservation{
+                        Decision: r.Decision, Err: err,
+                        HandlerCalls: calls, Delivered: sink.String(),
+                    }
+                }
+            },
+        }}
+    }
+    baseline := suite(func() *g.Pipeline[string] { return g.MustNewPipeline[string]() })
+    candidate := suite(func() *g.Pipeline[string] { return g.MustNewPipeline[string]() })
+    changes, err := gt.CompareBoundaryCases(t.Context(), baseline, candidate)
+    if err != nil || len(changes) != 0 {
+        t.Errorf("policy comparison failed %v", changes)
+    }
+}
+```
+
+Run `go test -race ./...`. Use public case names only. See the
+[comparison contract](CONTRACTS.md#boundary-comparisons) and
+[mutation tests](guardytest/comparison_test.go) for code changes, execution
+counts and byte comparisons. Keep attempt-level evaluation in evaly.
+
 ## Packages and optional installation
 
 | Import | Purpose |

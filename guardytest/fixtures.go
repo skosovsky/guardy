@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 
 	"github.com/skosovsky/guardy"
 )
@@ -95,15 +96,28 @@ func ReferenceBoundaryFixtures() []StringBoundaryFixture {
 // StringBoundaryCases supplies concrete fixture expectations to the generic
 // conformance runner. Invoke must wire the real adapter, handler and consumer sink.
 func StringBoundaryCases(invoke func(context.Context, StringBoundaryFixture) BoundaryObservation) []BoundaryCase {
+	if invoke == nil {
+		return nil
+	}
 	fixtures := ReferenceBoundaryFixtures()
 	cases := make([]BoundaryCase, 0, len(fixtures))
 	for _, fixture := range fixtures {
-		cases = append(cases, BoundaryCase{
-			Name:        fixture.Name,
-			Invoke:      func(ctx context.Context) BoundaryObservation { return invoke(ctx, fixture) },
-			Disposition: fixture.Disposition, HandlerCalls: fixture.HandlerCalls,
-			Delivered: fixture.Delivered, CanonicalRaw: "",
-		})
+		want := BoundaryExpectation{Code: "", CanonicalRaw: "",
+			Action:       guardy.ActionPass,
+			Disposition:  fixture.Disposition,
+			ErrorClass:   NoError,
+			HandlerCalls: fixture.HandlerCalls,
+			Delivered:    fixture.Delivered,
+		}
+		if fixture.Disposition == guardy.DispositionTerminalDeny {
+			want.Action = guardy.ActionBlock
+			want.ErrorClass = Denied
+		}
+		cases = append(cases, BoundaryCase{Name: fixture.Name, Want: want, New: func() BoundaryRun {
+			input := fixture
+			input.Chunks = slices.Clone(fixture.Chunks)
+			return func(ctx context.Context) BoundaryObservation { return invoke(ctx, input) }
+		}})
 	}
 	return cases
 }

@@ -24,7 +24,7 @@ func FailingValidator(name string, err error) guardy.Validator[string] {
 func MustPass(t testing.TB, report *guardy.Report) {
 	t.Helper()
 	if report == nil || report.Action != guardy.ActionPass {
-		t.Fatalf("expected Action pass, got %v", report)
+		t.Fatal("expected Action pass")
 	}
 }
 
@@ -33,7 +33,7 @@ func MustPass(t testing.TB, report *guardy.Report) {
 func MustBlock(t testing.TB, report *guardy.Report) {
 	t.Helper()
 	if report == nil || report.Action != guardy.ActionBlock {
-		t.Fatalf("expected Action block, got %v", report)
+		t.Fatal("expected Action block")
 	}
 }
 
@@ -41,7 +41,7 @@ func MustBlock(t testing.TB, report *guardy.Report) {
 func MustRedact(t testing.TB, report *guardy.Report) {
 	t.Helper()
 	if report == nil || report.Action != guardy.ActionRedact {
-		t.Fatalf("expected Action redact, got %v", report)
+		t.Fatal("expected Action redact")
 	}
 }
 
@@ -49,7 +49,7 @@ func MustRedact(t testing.TB, report *guardy.Report) {
 func MustRetry(t testing.TB, report *guardy.Report) {
 	t.Helper()
 	if report == nil || !report.IsRetryableCorrection() {
-		t.Fatalf("expected retryable report, got %+v", report)
+		t.Fatal("expected retryable report")
 	}
 }
 
@@ -57,7 +57,7 @@ func MustRetry(t testing.TB, report *guardy.Report) {
 func MustTerminalDeny(t testing.TB, report *guardy.Report) {
 	t.Helper()
 	if report == nil || !report.IsTerminalDeny() {
-		t.Fatalf("expected terminal deny, got %+v", report)
+		t.Fatal("expected terminal deny")
 	}
 }
 
@@ -65,7 +65,7 @@ func MustTerminalDeny(t testing.TB, report *guardy.Report) {
 func MustRetryableCorrection(t testing.TB, report *guardy.Report) {
 	t.Helper()
 	if report == nil || !report.IsRetryableCorrection() {
-		t.Fatalf("expected retryable correction, got %+v", report)
+		t.Fatal("expected retryable correction")
 	}
 }
 
@@ -73,7 +73,7 @@ func MustRetryableCorrection(t testing.TB, report *guardy.Report) {
 func MustSystemFault(t testing.TB, report *guardy.Report) {
 	t.Helper()
 	if report == nil || !report.IsSystemFault() {
-		t.Fatalf("expected system fault, got %+v", report)
+		t.Fatal("expected system fault")
 	}
 }
 
@@ -89,7 +89,7 @@ func MustOutputKind[T any](t testing.TB, result guardy.RunResult[T], kind guardy
 func MustScopeIncomplete(t testing.TB, err error) {
 	t.Helper()
 	if !errors.Is(err, guardy.ErrScopeIncomplete) {
-		t.Fatalf("expected ErrScopeIncomplete, got %v", err)
+		t.Fatal("expected ErrScopeIncomplete")
 	}
 }
 
