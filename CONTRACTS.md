@@ -859,6 +859,14 @@ Guardy owns final policy and delivery.
 `ConsumeTextStream` accepts only text content. It creates a fresh bounded guardy
 processor and consumes the real producer handle once. Only successful lifecycle
 termination with `OutcomeCompleted` calls `Complete`; finish/EOF alone do not.
+In whole-response mode, count text bytes during admission. Both TextPart
+and non-nil *TextPart are accepted. Only after successful completion does
+Guardy submit the assembled Response.StrictText to policy, in prompty's
+final part order. ReceivedBytes counts bytes submitted to the processor.
+A rejected provisional response never reaches it. Progressive profiles
+require an ordered append-only source. An explicit part finalization stops
+progressive consumption with TextUnsupported. Earlier writes are irreversible.
+
 Incomplete, refusal, paused and tool-call outcomes have distinct host routes;
 unknown/unsupported content, protocol failure, producer error and cancellation
 abort without flushing. Observers/finalizers validate isolated snapshots and

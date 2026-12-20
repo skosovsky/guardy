@@ -302,3 +302,90 @@ func checkResumedStream(t *testing.T, mode string) {
 		t.Fatal("cancel", result, err)
 	}
 }
+
+func orderedSource(ctx context.Context, pointer bool) *prompty.Stream {
+	return prompty.NewStream(ctx, prompty.StreamNative, func(context.Context) iter.Seq2[*prompty.ResponseChunk, error] {
+		return func(yield func(*prompty.ResponseChunk, error) bool) {
+			emit := func(id string, part prompty.ContentPart) bool {
+				return yield(
+					&prompty.ResponseChunk{
+						Kind:     prompty.StreamDelta,
+						Identity: prompty.StreamIdentity{PartIDs: []string{id}},
+						Content:  []prompty.ContentPart{part},
+					},
+					nil,
+				)
+			}
+			finish := &prompty.ResponseChunk{Kind: prompty.StreamFinish, Outcome: prompty.OutcomeCompleted}
+			if pointer {
+				if !emit("a", &prompty.TextPart{Text: "secret"}) {
+					return
+				}
+			} else {
+				if !emit("a", prompty.TextPart{Text: "sec"}) || !emit("b", prompty.TextPart{Text: "!"}) ||
+					!emit("a", prompty.TextPart{Text: "ret"}) {
+					return
+				}
+				finish.Finalizations = []prompty.StreamPartFinalization{
+					{PartID: "a", Content: prompty.TextPart{Text: "secret"}},
+				}
+			}
+			yield(finish, nil)
+		}
+	})
+}
+
+func TestIntegrationAssembledText(t *testing.T) {
+	t.Parallel()
+	for _, pointer := range []bool{false, true} {
+		var sink bytes.Buffer
+		stream := orderedSource(t.Context(), pointer)
+		suffix := "!"
+		if pointer {
+			suffix = ""
+		}
+
+		got, err := d.ConsumeTextStream(t.Context(), stream, &sink, textConfig(g.ReleaseWholeResponse))
+
+		assembled, strictErr := stream.Status().Result.StrictText()
+		if strictErr != nil || assembled != "secret"+suffix || err != nil || got.Route != d.TextCompleted ||
+			sink.String() != "safe"+suffix ||
+			got.Outcome.Sequence != 1 ||
+			got.Outcome.ReleasedBytes != int64(sink.Len()) ||
+			got.Outcome.ReceivedBytes != int64(len(assembled)) {
+			t.Fatal(got, err, strictErr, sink.String())
+		}
+	}
+}
+
+func TestIntegrationProvisionalLimits(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"input", "pending", "unit", "progressive"} {
+		cfg := textConfig(g.ReleaseWholeResponse)
+		switch field {
+		case "input":
+			cfg.MaxInputBytes = 5
+		case "pending":
+			cfg.MaxPendingBytes = 5
+		case "unit":
+			cfg.MaxUnitBytes = 5
+		case "progressive":
+			cfg.Profile = g.ReleaseBestEffort
+		}
+		var sink bytes.Buffer
+		stream := orderedSource(t.Context(), false)
+
+		got, err := d.ConsumeTextStream(t.Context(), stream, &sink, cfg)
+
+		if err == nil || sink.Len() != 0 || stream.Status().State != prompty.StreamCanceled {
+			t.Fatal(field, got, err)
+		}
+		if field == "progressive" {
+			if got.Route != d.TextUnsupported {
+				t.Fatal(got)
+			}
+		} else if got.Route != d.TextDelivery || (field == "unit" && !errors.Is(err, g.ErrStreamUnitLimit)) {
+			t.Fatal(got, err)
+		}
+	}
+}

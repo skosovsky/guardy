@@ -134,6 +134,14 @@ and final validation. `StreamFinish`, EOF, observer or finalizer copy do not gra
 release or sanitize content. Only processor writes reach the sink. Handles are
 single use; paused work requires a new producer invocation and fresh host checks.
 
+In whole-response mode, count text bytes during admission. Both TextPart
+and non-nil *TextPart are accepted. Only after successful completion does
+Guardy submit the assembled Response.StrictText to policy, in prompty's
+final part order. ReceivedBytes counts bytes submitted to the processor.
+A rejected provisional response never reaches it. Progressive profiles
+require an ordered append-only source. An explicit part finalization stops
+progressive consumption with TextUnsupported. Earlier writes are irreversible.
+
 Progressive profiles are explicit. They can leave an irreversible prefix on a
 later refusal/error. Sink short writes/errors preserve released-byte counters and
 never replay. Only text content is supported; reasoning, media and tool-call

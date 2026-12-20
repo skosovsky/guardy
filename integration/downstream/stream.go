@@ -52,6 +52,8 @@ func ConsumeTextStream(
 	if stream == nil {
 		return abortText(processor, TextUnsupported, errors.New("downstream: nil producer"))
 	}
+	whole := cfg.Profile == guardy.ReleaseWholeResponse
+	var received int64
 	terminal := false
 	for chunk, sourceErr := range stream.Events() {
 		if sourceErr != nil {
@@ -67,24 +69,87 @@ func ConsumeTextStream(
 			terminal = true
 			continue
 		}
-		for _, part := range chunk.Content {
-			text, ok := part.(prompty.TextPart)
-			if !ok {
-				return abortText(processor, TextUnsupported, prompty.ErrNonTextResponse)
-			}
-			if _, writeErr := processor.WriteContext(ctx, []byte(text.Text)); writeErr != nil {
-				return deliveryFailure(ctx, processor.Outcome(), writeErr)
-			}
+		if failure, err := acceptChunk(ctx, processor, cfg, chunk, &received); err != nil {
+			return failure, err
 		}
 	}
-	return completeText(ctx, processor, stream, terminal)
+	return completeText(ctx, processor, stream, terminal, whole)
+}
+
+func acceptChunk(
+	ctx context.Context,
+	processor *guardy.StreamProcessor,
+	cfg guardy.StreamConfig,
+	chunk *prompty.ResponseChunk,
+	received *int64,
+) (TextRelease, error) {
+	if cfg.Profile == guardy.ReleaseWholeResponse {
+		if err := admitFragments(chunk, cfg, received); err != nil {
+			if errors.Is(err, prompty.ErrNonTextResponse) {
+				return abortText(processor, TextUnsupported, err)
+			}
+			return abortText(processor, TextDelivery, err)
+		}
+		return TextRelease{}, nil
+	}
+	if len(chunk.Finalizations) > 0 {
+		return abortText(
+			processor,
+			TextUnsupported,
+			errors.New("downstream: part finalization requires whole-response delivery"),
+		)
+	}
+	for _, part := range chunk.Content {
+		text, ok := textFragment(part)
+		if !ok {
+			return abortText(processor, TextUnsupported, prompty.ErrNonTextResponse)
+		}
+		if _, writeErr := processor.WriteContext(ctx, []byte(text)); writeErr != nil {
+			return deliveryFailure(ctx, processor.Outcome(), writeErr)
+		}
+	}
+	return TextRelease{}, nil
+}
+
+// Prompty can regroup interleaved fragments at finish. Check bounds
+// without buffering or validating a second copy in arrival order.
+func admitFragments(chunk *prompty.ResponseChunk, cfg guardy.StreamConfig, received *int64) error {
+	for _, part := range chunk.Content {
+		text, ok := textFragment(part)
+		if !ok {
+			return prompty.ErrNonTextResponse
+		}
+		if int64(len(text)) > cfg.MaxInputBytes-*received {
+			return errors.New("downstream: input limit")
+		}
+		*received += int64(len(text))
+		if *received > int64(cfg.MaxPendingBytes) {
+			return errors.New("downstream: pending limit")
+		}
+		if *received > int64(cfg.MaxUnitBytes) {
+			return guardy.ErrStreamUnitLimit
+		}
+	}
+	return nil
+}
+
+func textFragment(part prompty.ContentPart) (string, bool) {
+	switch text := part.(type) {
+	case prompty.TextPart:
+		return text.Text, true
+	case *prompty.TextPart:
+		if text != nil {
+			return text.Text, true
+		}
+	}
+	return "", false
 }
 
 func completeText(
 	ctx context.Context,
 	processor *guardy.StreamProcessor,
 	stream *prompty.Stream,
-	terminal bool,
+	terminal, whole bool,
 ) (TextRelease, error) {
 	status := stream.Status()
 	if !terminal || status.State != prompty.StreamCompleted || status.Err != nil || status.Result == nil {
@@ -93,6 +158,15 @@ func completeText(
 	route := outcomeRoute(status.Result.Outcome)
 	if route != TextCompleted {
 		return abortText(processor, route, &prompty.OutcomeError{Outcome: status.Result.Outcome, FinishReason: ""})
+	}
+	if whole {
+		text, err := status.Result.StrictText()
+		if err != nil {
+			return abortText(processor, TextUnsupported, err)
+		}
+		if _, writeErr := processor.WriteContext(ctx, []byte(text)); writeErr != nil {
+			return deliveryFailure(ctx, processor.Outcome(), writeErr)
+		}
 	}
 	outcome, err := processor.Complete(ctx)
 	if err != nil {
