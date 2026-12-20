@@ -30,6 +30,10 @@ Compilation of the manifest schema is currently per invocation, with no shared
 mutable cache. Custom codecs must encode the bound value faithfully.
 
 Use the adapters above or `MapArgsError(err)` for custom pre-handler glue.
+For joined errors a deadline takes priority, followed by cancellation,
+unknown or system failure, then denial. Only a set of corrections permits
+retry. Each policy decision classifies its own branch, including its
+diagnostic cause. Context deadlines and cancellation apply across the tree.
 Returning an unclassified error directly can lose its cause at the tool boundary.
 Deny maps to `POLICY_DENIED`, correction to retryable `VALIDATION_FAILED`, fault
 and cancellation to `INTERNAL`, deadline to `TIMEOUT`. Cancellation remains

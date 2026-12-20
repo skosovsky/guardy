@@ -19,7 +19,7 @@ import (
 
 //nolint:cyclop,gocognit,gocyclo // Outcome matrix asserts distinct real boundary failures and observable effects.
 func TestIntegrationRealToolOutcomeMatrix(t *testing.T) {
-	for _, mode := range []string{"pass", "redact", "deny", "correction", "fault", "report-fault", "cancel", "deadline", "wrapped-deadline"} {
+	for _, mode := range []string{"pass", "redact", "deny", "correction", "fault", "report-fault", "nested-nil", "cancel", "deadline", "wrapped-deadline"} {
 		t.Run(mode, func(t *testing.T) {
 			// Arrange.
 			cause := errors.New(strings.Repeat("private-secret", 1000))
@@ -35,6 +35,9 @@ func TestIntegrationRealToolOutcomeMatrix(t *testing.T) {
 				case "fault":
 					sentinel = cause
 					return raw, nil, cause
+				case "nested-nil":
+					sentinel = (*g.BlockError)(nil)
+					return raw, nil, sentinel
 				case "report-fault":
 					return raw, &g.Report{Disposition: g.DispositionSystemFault}, nil
 				case "cancel":

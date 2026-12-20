@@ -158,3 +158,61 @@ func verifyNilFailure[T any](t *testing.T, binder toolsy.ArgsBinder[T], failure,
 		t.Fatal("incorrect cause")
 	}
 }
+
+func TestIntegrationJoinedScopeDecisions(t *testing.T) {
+	t.Parallel()
+	correction := &g.PolicyFailure{
+		Decision: g.Decision{Action: g.ActionRetry, Disposition: g.DispositionRetryableCorrection},
+		Cause:    errors.New("diagnostic"),
+	}
+	deny := &g.PolicyFailure{Decision: g.Decision{Action: g.ActionBlock, Disposition: g.DispositionTerminalDeny}}
+	fault := &g.PolicyFailure{Decision: g.Decision{Disposition: g.DispositionSystemFault}}
+	for _, tc := range []struct {
+		name  string
+		other error
+		code  toolsy.ErrorCode
+	}{
+		{"deny", deny, toolsy.CodePolicyDenied},
+		{"fault", fault, toolsy.CodeInternal},
+		{"unknown", errors.New("unexpected"), toolsy.CodeInternal},
+		{"correction", correction, toolsy.CodeValidationFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, joined := range []error{errors.Join(correction, tc.other), errors.Join(tc.other, correction)} {
+				scope := func(context.Context) (g.ExecutionScope, error) { return nil, fmt.Errorf("wrapped: %w", joined) }
+				binder, err := d.NewArgsBinder[sampleArgs](
+					g.MustNewPipeline[string](),
+					g.MustNewPipeline[string](),
+					scope,
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tool := newTool(
+					t,
+					binder,
+					func(toolsy.ValidatedArgs[sampleArgs]) (toolsy.ToolResult[string, string], error) {
+						t.Fatal("unexpected call")
+						return toolsy.NewToolResult[string, string](""), nil
+					},
+					nil,
+				)
+
+				err = tool.Execute(
+					t.Context(),
+					nil,
+					toolsy.ToolInput{ArgsJSON: []byte(`{"value":"ok"}`)},
+					func(toolsy.Chunk) error { return nil },
+				)
+
+				mapped, ok := toolsy.AsToolError(err)
+				if !ok || mapped.Code != tc.code || mapped.Retryable != (tc.name == "correction") ||
+					!errors.Is(err, correction) ||
+					!errors.Is(err, tc.other) {
+					t.Fatalf("got %+v", mapped)
+				}
+			}
+		})
+	}
+}

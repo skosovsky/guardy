@@ -24,25 +24,68 @@ func MapArgsError(err error) *toolsy.ToolError {
 		err = safe
 	}
 	code, retry, message := toolsy.CodeInternal, false, "argument validation failed"
-	var failure *guardy.PolicyFailure
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		code, message = toolsy.CodeTimeout, "argument validation timed out"
 	case errors.Is(err, context.Canceled):
 		message = "argument validation canceled"
-	case errors.As(err, &failure) && failure != nil:
-		switch {
-		case failure.Decision.IsSystemFault():
-		case failure.Decision.IsTerminal():
+	default:
+		switch argsDisposition(err) {
+		case guardy.DispositionTerminalDeny:
 			code, message = toolsy.CodePolicyDenied, "arguments denied"
-		case failure.Decision.IsRetryable():
+		case guardy.DispositionRetryableCorrection:
 			code, retry, message = toolsy.CodeValidationFailed, true, "arguments require correction"
+		case guardy.DispositionNone, guardy.DispositionSystemFault:
 		}
 	}
 	return &toolsy.ToolError{
 		Code: code, Retryable: retry, Reason: message, SafeMessage: message,
 		FixableArgs: nil, Err: err,
 	}
+}
+
+// Each policy boundary owns its diagnostic cause. Independent joined
+// branches must all permit correction before a retry can be offered.
+func argsDisposition(err error) guardy.FailureDisposition {
+	failure, found := any(err).(*guardy.PolicyFailure)
+	if !found {
+		if matcher, ok := any(err).(interface{ As(any) bool }); ok {
+			found = matcher.As(&failure)
+		}
+	}
+	if found {
+		if failure != nil && failure.Decision.IsTerminal() {
+			return guardy.DispositionTerminalDeny
+		}
+		if failure != nil && failure.Decision.IsRetryable() {
+			return guardy.DispositionRetryableCorrection
+		}
+		return guardy.DispositionSystemFault
+	}
+	switch e := err.(type) { //nolint:errorlint // Inspect siblings independently before descending into causes.
+	case interface{ Unwrap() error }:
+		return argsDisposition(e.Unwrap())
+	case interface{ Unwrap() []error }:
+		return joinedDisposition(e.Unwrap())
+	}
+	return guardy.DispositionSystemFault
+}
+
+func joinedDisposition(children []error) guardy.FailureDisposition {
+	if len(children) == 0 {
+		return guardy.DispositionSystemFault
+	}
+	result := guardy.DispositionRetryableCorrection
+	for _, child := range children {
+		d := argsDisposition(child)
+		if d == guardy.DispositionSystemFault {
+			return d
+		}
+		if d == guardy.DispositionTerminalDeny {
+			result = d
+		}
+	}
+	return result
 }
 
 // NewArgsBinder builds a typed tool binder. Both pipelines are required; final

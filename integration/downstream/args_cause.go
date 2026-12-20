@@ -14,17 +14,30 @@ func (c *argsCauseError) Error() string   { return "argument validation failed" 
 func (c *argsCauseError) Unwrap() []error { return c.children }
 
 func (c *argsCauseError) Is(target error) bool {
-	return reflect.ValueOf(c.original).Comparable() && c.original == target
+	if reflect.ValueOf(c.original).Comparable() && c.original == target {
+		return true
+	}
+	if len(c.children) > 0 {
+		if matcher, ok := any(c.original).(interface{ Is(error) bool }); ok {
+			return matcher.Is(target)
+		}
+	}
+	return false
 }
 
 func (c *argsCauseError) As(target any) bool {
 	dst := reflect.ValueOf(target).Elem()
 	src := reflect.ValueOf(c.original)
-	if !src.Type().AssignableTo(dst.Type()) {
-		return false
+	if src.Type().AssignableTo(dst.Type()) {
+		dst.Set(src)
+		return true
 	}
-	dst.Set(src)
-	return true
+	if len(c.children) > 0 {
+		if matcher, ok := any(c.original).(interface{ As(any) bool }); ok {
+			return matcher.As(target)
+		}
+	}
+	return false
 }
 
 func safeArgsCause(err error) *argsCauseError {
