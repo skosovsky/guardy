@@ -152,7 +152,9 @@ capacity is bounded by MaxPendingBytes; the fixed scanner/cursor state owns no
 unbounded queue or delimiter stack. PeakPendingBytes records peak reserved pending
 capacity, including unused space; it does not measure total process allocation or
 transient validator/output values.
-Sequence counts attempted approved units; released bytes are actual transport bytes.
+Sequence counts attempted approved units. Released bytes count confirmed transport bytes.
+If a writer returns a negative count or more than the supplied length, the attempt
+still counts. No bytes from that call can be confirmed. This applies to fallback too.
 Short writes terminate as transport failure and never retry automatically. Abort
 before whole-response release emits nothing. Transport failure after approval may
 leave an irreversible prefix. This is reflected in the terminal outcome.

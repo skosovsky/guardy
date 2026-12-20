@@ -589,11 +589,11 @@ func (s *StreamProcessor) writeFallback(outcome StreamOutcome, stage StreamStage
 		s.observeOutcome(outcome, stage)
 		return outcome, nil
 	}
+	outcome.Sequence = 1
 	n, err := io.WriteString(s.writer, value)
 	if n < 0 || n > len(value) {
 		return s.fallbackFailure(outcome, StreamTransport, errors.New("guardy: invalid fallback byte count"))
 	}
-	outcome.Sequence = 1
 	outcome.ReleasedBytes = int64(n)
 	if err == nil && n != len(value) {
 		err = io.ErrShortWrite

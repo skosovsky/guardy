@@ -294,3 +294,43 @@ func TestLineCloseDiscardsTail(t *testing.T) {
 		t.Fatal(err, again, out)
 	}
 }
+
+type invalidLineCount struct{ calls, n int }
+
+func (w *invalidLineCount) Write([]byte) (int, error) {
+	w.calls++
+	return w.n, nil
+}
+
+func TestLineFallbackInvalidCount(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{-1, 4} {
+		cfg := lineConfig("ok\n", "ok\n")
+		cfg.Delivery.Fallback = "ok\n"
+		var events []StreamOutcome
+		cfg.Observer = func(event StreamEvent) {
+			if event.Outcome.Fallback {
+				events = append(events, event.Outcome)
+			}
+		}
+		sink := &invalidLineCount{n: n}
+		stream, err := CompileStream(sink, cfg)
+		if err != nil {
+			t.Fatal("compile")
+		}
+		if err = writePartition(t.Context(), stream, []string{"deny\n"}); !errors.Is(err, ErrBlocked) {
+			t.Fatal("primary")
+		}
+		primary := stream.Outcome()
+
+		out, err := stream.DeliverFallback(t.Context())
+		_, again := stream.DeliverFallback(t.Context())
+
+		failure, ok := errors.AsType[*ReleaseError](err)
+		if !ok || failure.Outcome != out || !out.Terminal || !out.Fallback || out.Category != StreamTransport ||
+			out.Sequence != 1 || out.ReleasedBytes != 0 || sink.calls != 1 || len(events) != 1 || events[0] != out ||
+			again == nil || primary.Category != StreamBlocked || stream.Outcome() != primary {
+			t.Errorf("count=%d attempts=%d writes=%d events=%d", n, out.Sequence, sink.calls, len(events))
+		}
+	}
+}
