@@ -1,6 +1,6 @@
 # JSON-schema dependency contract
 
-The optional module pins santhosh-tekuri/jsonschema/v6 v6.0.2 and
+The optional module pins santhosh-tekuri/jsonschema/v6 v6.0.3 and
 invopop/jsonschema v0.14.0 in go.mod. The engine validates raw schemas; invopop
 provides the separate struct-schema recipe. Neither dependency moves into core.
 
@@ -40,4 +40,8 @@ Required probes in contract_test.go:
 Run build and integration module tests and the repository's make lint/test gates
 before accepting the version change. Add a probe for any newly exposed graph edge
 or changed vocabulary; existing green probes do not certify untested new features.
-The dependency pin and graph checks are retained, not upgraded in T09.
+The v6.0.3 upgrade adds CompilerContext.EnqueueRef for custom vocabularies.
+Guardy registers none. The exported Schema and DynamicRef edges are unchanged.
+TestItemsFeedbackIndex covers the corrected array offset. TestFormatDialectAudit
+and TestFormatResourceIsolation cover the default and explicit dialects.
+Recheck the host's address rules when changing engines.

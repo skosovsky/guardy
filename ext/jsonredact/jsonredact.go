@@ -13,21 +13,18 @@ import (
 	"github.com/skosovsky/guardy/internal/jsondoc"
 )
 
-// LeafValidator validates or redacts individual string leaves during JSON traversal.
-type LeafValidator = guardy.Validator[string]
-
 // JSONRedactValidator walks sorted object keys and array indices, composing independent
 // string-leaf checks. Correction/deny do not stop traversal; fault/error/cancel do.
 //
 //nolint:revive // JSONRedactValidator is the public name in this submodule API.
 type JSONRedactValidator struct {
-	leafValidator LeafValidator
+	leafValidator guardy.Validator[string]
 	name          string
 }
 
 // NewJSONRedactValidator creates a validator for JSON text inputs.
 // It panics on a nil (including typed nil) leaf validator at configuration time.
-func NewJSONRedactValidator(leaf LeafValidator, name string) *JSONRedactValidator {
+func NewJSONRedactValidator(leaf guardy.Validator[string], name string) *JSONRedactValidator {
 	if leaf == nil || isNilLeaf(leaf) {
 		panic("jsonredact: nil leaf validator")
 	}
@@ -121,7 +118,7 @@ func (v *JSONRedactValidator) walk(ctx context.Context, node *any, changed *bool
 	return nil
 }
 
-func isNilLeaf(leaf LeafValidator) bool {
+func isNilLeaf(leaf guardy.Validator[string]) bool {
 	value := reflect.ValueOf(leaf)
 	switch value.Kind() {
 	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:

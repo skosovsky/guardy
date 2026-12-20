@@ -33,17 +33,15 @@ type JSONSchemaValidator struct {
 
 const defaultJSONSchemaValidatorName = "jsonschema"
 
-// Option configures JSONSchemaValidator using shared ext validator options.
-type Option = ext.Option
-
 // WithJSONSchemaName sets the validator name (default "jsonschema").
-func WithJSONSchemaName(name string) Option {
+func WithJSONSchemaName(name string) ext.Option {
 	return ext.WithName(name)
 }
 
 // NewJSONSchemaValidator creates a validator from a JSON Schema string.
+// Without $schema the dialect is Draft 2020-12. In that dialect format is an annotation.
 // The schema must be UTF-8 and is compiled once at creation time.
-func NewJSONSchemaValidator(schema string, opts ...Option) (*JSONSchemaValidator, error) {
+func NewJSONSchemaValidator(schema string, opts ...ext.Option) (*JSONSchemaValidator, error) {
 	return NewJSONSchemaValidatorWithResources(schema, nil, opts...)
 }
 
@@ -53,7 +51,7 @@ func NewJSONSchemaValidator(schema string, opts ...Option) (*JSONSchemaValidator
 func NewJSONSchemaValidatorWithResources(
 	schema string,
 	resources map[string]string,
-	opts ...Option,
+	opts ...ext.Option,
 ) (*JSONSchemaValidator, error) {
 	cfg, configErr := buildConfig(opts...)
 	if configErr != nil {
@@ -118,7 +116,7 @@ func resourceCompiler(documents map[string]any, probe bool) (*schemaengine.Compi
 
 // NewJSONSchemaValidatorFromStruct generates a JSON schema from the provided Go struct
 // and returns a Validator that enforces this schema.
-func NewJSONSchemaValidatorFromStruct(v any, opts ...Option) (*JSONSchemaValidator, error) {
+func NewJSONSchemaValidatorFromStruct(v any, opts ...ext.Option) (*JSONSchemaValidator, error) {
 	if v == nil {
 		return nil, errors.New("jsonschema: expected struct or *struct, got nil")
 	}
@@ -144,7 +142,7 @@ func NewJSONSchemaValidatorFromStruct(v any, opts ...Option) (*JSONSchemaValidat
 	return NewJSONSchemaValidator(string(schemaBytes), opts...)
 }
 
-func buildConfig(opts ...Option) (ext.RuleConfig, error) {
+func buildConfig(opts ...ext.Option) (ext.RuleConfig, error) {
 	cfg := ext.RuleConfig{
 		Action:   guardy.ActionRetry,
 		Severity: guardy.SeverityMedium,

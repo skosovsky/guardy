@@ -1,3 +1,22 @@
+# Schema and redaction types in v0.15.0
+
+Replace `jsonschema.Option` with `ext.Option` from
+`github.com/skosovsky/guardy/ext` in signatures, fields and slices.
+Replace `jsonredact.LeafValidator` with `guardy.Validator[string]`.
+For example, given a string validator `leaf` and a schema string `raw`,
+
+```go
+opts := []ext.Option{jsonschema.WithJSONSchemaName("arguments")}
+schema, err := jsonschema.NewJSONSchemaValidator(raw, opts...)
+var rule guardy.Validator[string] = leaf
+redactor := jsonredact.NewJSONRedactValidator(rule, "payload")
+```
+
+Handle the construction error before using `schema`. The minimum engine
+is v6.0.3. Check array feedback paths after tuple prefixes and test address
+rules against your inputs. The default draft still treats `format` as an
+annotation. See [the address example](examples/declarative_guard/README.md).
+
 # Rebuild with Go 1.27.5 or later
 
 Upgrade the compiler in local builds, CI and container images before updating
