@@ -170,10 +170,10 @@ func (p *ArgsPipeline[T]) diagnostics(raw string) GuardedArgs[T] {
 func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, raw string) (GuardedArgs[T], error) {
 	payload := p.diagnostics(raw)
 	if p == nil || p.raw == nil {
-		return argsFault(payload, errArgsPipelineNil)
+		return argsFault(ctx, payload, errArgsPipelineNil)
 	}
 	if err := checkScopeRequirements(scope, p.RequiredScope()); err != nil {
-		return argsFault(payload, err)
+		return argsFault(ctx, payload, err)
 	}
 	result, err := p.raw.Run(ctx, scope, raw)
 	payload.Reports = append([]Report(nil), result.Reports...)
@@ -192,34 +192,34 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 		return bindRejection(payload, bindReport, bindErr)
 	}
 	if bindErr != nil {
-		return argsFault(payload, bindErr)
+		return argsFault(ctx, payload, bindErr)
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return argsFault(payload, ctxErr)
+		return argsFault(ctx, payload, ctxErr)
 	}
 	canonical, encodeErr := p.encode(value)
 	if ctxErr := callbackCancellation(ctx, encodeErr); ctxErr != nil {
-		return argsFault(payload, ctxErr)
+		return argsFault(ctx, payload, ctxErr)
 	}
 	if encodeErr != nil {
-		return argsFault(payload, encodeErr)
+		return argsFault(ctx, payload, encodeErr)
 	}
 	if p.final != nil {
 		checked, checkErr := runFinalGuard(ctx, scope, p.final, canonical)
 		payload.Reports = append(payload.Reports, checked.Reports...)
 		rep := refreshGuardedArgsDecision(&payload)
 		if checkErr != nil {
-			return payload, validatorFaultErrorFromReport(rep, checkErr)
+			return payload, validatorFaultErrorFromReport(ctx, rep, checkErr)
 		}
 		if decErr := errorFromDecision(rep); decErr != nil {
 			return payload, decErr
 		}
 		if checked.Output != canonical {
-			return argsFault(payload, errors.New("guardy: final args guard mutated canonical payload"))
+			return argsFault(ctx, payload, errors.New("guardy: final args guard mutated canonical payload"))
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return argsFault(payload, err)
+		return argsFault(ctx, payload, err)
 	}
 	payload.Value, payload.SanitizedRaw = value, canonical
 	return payload, nil
@@ -263,13 +263,13 @@ func (p *ArgsPipeline[T]) bind(ctx context.Context, raw string) (T, *Report, err
 	return value, nil, nil
 }
 
-func argsFault[T any](payload GuardedArgs[T], cause error) (GuardedArgs[T], error) {
+func argsFault[T any](ctx context.Context, payload GuardedArgs[T], cause error) (GuardedArgs[T], error) {
 	var zero T
 	payload.Value, payload.SanitizedRaw = zero, ""
 	payload.Reports = appendCompletedObservations(payload.Reports, cause)
 	payload.Reports = append(payload.Reports, validatorFaultReport(cause))
 	rep := refreshGuardedArgsDecision(&payload)
-	return payload, validatorFaultErrorFromReport(rep, cause)
+	return payload, validatorFaultErrorFromReport(ctx, rep, cause)
 }
 
 func refreshGuardedArgsDecision[T any](args *GuardedArgs[T]) *Report {

@@ -377,7 +377,12 @@ func (p *Pipeline[T]) finalizeResult(output T, reports []Report) RunResult[T] {
 	}
 }
 
-func (p *Pipeline[T]) validatorFaultResult(output T, reports []Report, cause error) (RunResult[T], error) {
+func (p *Pipeline[T]) validatorFaultResult(
+	ctx context.Context,
+	output T,
+	reports []Report,
+	cause error,
+) (RunResult[T], error) {
 	completed := make([]*Report, len(reports))
 	for i := range reports {
 		completed[i] = &reports[i]
@@ -390,10 +395,12 @@ func (p *Pipeline[T]) validatorFaultResult(output T, reports []Report, cause err
 		Reports:    reports,
 		OutputKind: AggregatePayloadKind(reports),
 	}
-	return result, validatorFaultErrorFromReport(policyDecisionReport(reports, result.OutputKind), cause)
+	return result, validatorFaultErrorFromReport(ctx, policyDecisionReport(reports, result.OutputKind), cause)
 }
 
-// Run executes the pipeline. Block and Retry short-circuit immediately.
+// Run stops sequential and policy checks on a denial, correction or fault.
+// Parallel checks run to completion. Denial or fault requests cancellation of
+// siblings, while a correction leaves other checks running.
 // scope supplies policy keys; fail-closed when compiled required keys are missing.
 func (p *Pipeline[T]) Run(ctx context.Context, scope ExecutionScope, input T) (RunResult[T], error) {
 	return p.run(ctx, scope, input, nil)
@@ -408,6 +415,18 @@ func runFinalGuard(
 	return p.run(ctx, scope, canonical, func(out string) bool { return out == canonical })
 }
 
+// A distinct cancellation cause per parallel phase lets nested boundaries
+// distinguish this stop from a failure that had already completed.
+type parallelStopError struct{ error }
+
+func (s *parallelStopError) Unwrap() error { return s.error }
+
+// Only the cancellation issued directly by the phase identifies its stop.
+func phaseStop(ctx context.Context) *parallelStopError {
+	stop, _ := any(context.Cause(ctx)).(*parallelStopError)
+	return stop
+}
+
 var errFinalMutation = errors.New("guardy: final guard mutated canonical bytes")
 
 //nolint:funlen,gocognit,gocyclo,cyclop // single orchestration function; splitting would obscure phase flow
@@ -415,7 +434,7 @@ func (p *Pipeline[T]) run(
 	ctx context.Context, scope ExecutionScope, input T, unchanged func(T) bool,
 ) (RunResult[T], error) {
 	if err := checkScopeRequirements(scope, p.requiredScope); err != nil {
-		return p.validatorFaultResult(input, nil, err)
+		return p.validatorFaultResult(ctx, input, nil, err)
 	}
 	if scope == nil {
 		scope = MapScope{}
@@ -432,7 +451,7 @@ func (p *Pipeline[T]) run(
 	current := input
 	for _, v := range fastToRun {
 		if err := fastCtx.Err(); err != nil {
-			return p.validatorFaultResult(current, reports, err)
+			return p.validatorFaultResult(ctx, current, reports, err)
 		}
 		out, rep, err := validateSafely(fastCtx, v, current)
 		if err == nil && unchanged != nil && !unchanged(out) {
@@ -442,7 +461,7 @@ func (p *Pipeline[T]) run(
 			err = errors.Join(err, ctxErr)
 		}
 		if err != nil {
-			return p.validatorFaultResult(current, appendCompletedObservations(reports, err), err)
+			return p.validatorFaultResult(ctx, current, appendCompletedObservations(reports, err), err)
 		}
 		if rep != nil {
 			reports = append(reports, normalizeReport(rep))
@@ -471,7 +490,7 @@ func (p *Pipeline[T]) run(
 	}
 	for i, policy := range p.policyValidators {
 		if err := policyCtx.Err(); err != nil {
-			return p.validatorFaultResult(current, reports, err)
+			return p.validatorFaultResult(ctx, current, reports, err)
 		}
 		var out T
 		var rep *Report
@@ -488,7 +507,7 @@ func (p *Pipeline[T]) run(
 			err = errors.Join(err, ctxErr)
 		}
 		if err != nil {
-			return p.validatorFaultResult(current, appendCompletedObservations(reports, err), err)
+			return p.validatorFaultResult(ctx, current, appendCompletedObservations(reports, err), err)
 		}
 		if rep != nil {
 			reports = append(reports, normalizeReport(rep))
@@ -507,7 +526,7 @@ func (p *Pipeline[T]) run(
 	// Phase 3: parallel read-only checks (Redact forbidden)
 	if len(p.parallelPath) == 0 {
 		if err := ctx.Err(); err != nil {
-			return p.validatorFaultResult(current, reports, err)
+			return p.validatorFaultResult(ctx, current, reports, err)
 		}
 		return p.finalizeResult(current, reports), nil
 	}
@@ -517,8 +536,9 @@ func (p *Pipeline[T]) run(
 		slowReps []Report
 		faults   []error
 	)
-	phase2Ctx, cancelPhase2 := context.WithCancel(ctx)
-	defer cancelPhase2()
+	stop := &parallelStopError{context.Canceled}
+	phase2Ctx, cancelPhase2 := context.WithCancelCause(ctx)
+	defer cancelPhase2(nil)
 	slowCtx := withValidationPhase(phase2Ctx, ValidationPhaseParallel)
 	slowToRun := p.parallelChain()
 	g, gctx := errgroup.WithContext(slowCtx)
@@ -535,8 +555,8 @@ func (p *Pipeline[T]) run(
 			}
 			if validateErr != nil {
 				// Only a real stop by a sibling can suppress cooperative cancellation.
-				stopped := phaseErr != nil && phase2Ctx.Err() != nil && ctx.Err() == nil &&
-					cancellationOnly(validateErr)
+				stopped := phaseErr != nil && phaseStop(gctx) == stop && ctx.Err() == nil &&
+					cancellationOnly(validateErr, stop)
 				completed := CompletedReportFromError(validateErr)
 				if stopped {
 					completed = completedBeforeStop(completed, validateErr)
@@ -568,7 +588,7 @@ func (p *Pipeline[T]) run(
 			}
 			if rep != nil && shouldShortCircuitValidator(rep) {
 				if !rep.IsRetryableCorrection() {
-					cancelPhase2()
+					cancelPhase2(stop)
 				}
 				return nil
 			}
@@ -584,13 +604,16 @@ func (p *Pipeline[T]) run(
 	if len(faults) > 1 {
 		err = errors.Join(faults...)
 	}
+	if parentErr := ctx.Err(); parentErr != nil && !errors.Is(err, parentErr) {
+		err = errors.Join(err, parentErr)
+	}
 	reports = append(reports, slowReps...)
 	partial := p.finalizeResult(current, reports)
 	if err != nil {
-		return p.validatorFaultResult(current, reports, err)
+		return p.validatorFaultResult(ctx, current, reports, err)
 	}
 	if err := ctx.Err(); err != nil {
-		return p.validatorFaultResult(current, reports, err)
+		return p.validatorFaultResult(ctx, current, reports, err)
 	}
 	return partial, nil
 }

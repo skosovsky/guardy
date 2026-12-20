@@ -15,17 +15,17 @@ type ScopeFactory func(context.Context) (ExecutionScope, error)
 
 func (f ScopeFactory) scope(ctx context.Context) (ExecutionScope, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, validatorFaultError(err)
+		return nil, validatorFaultError(ctx, err)
 	}
 	if f == nil {
 		return NewScope(), nil
 	}
 	scope, err := f(ctx)
 	if cancelErr := callbackCancellation(ctx, err); cancelErr != nil {
-		return nil, validatorFaultError(cancelErr)
+		return nil, validatorFaultError(ctx, cancelErr)
 	}
 	if err != nil {
-		return nil, validatorFaultError(err)
+		return nil, validatorFaultError(ctx, err)
 	}
 	return scope, nil
 }

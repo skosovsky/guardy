@@ -12,7 +12,7 @@ func nestedCallbackFailure(t *testing.T, mode string) (error, error) {
 	cause := errors.New("PRIVATE-MARKER")
 	v := ValidatorFunc[string](func(context.Context, string) (string, *Report, error) {
 		switch mode {
-		case "panic":
+		case "panic", "extracted":
 			panic(cause)
 		case "report":
 			return "", &Report{Disposition: DispositionSystemFault, PayloadKind: PayloadTechnicalPayload}, nil
@@ -26,6 +26,12 @@ func nestedCallbackFailure(t *testing.T, mode string) (error, error) {
 		t.Fatal("missing nested fault")
 	}
 	switch mode {
+	case "extracted":
+		var recovered *ValidatorPanicError
+		if !errors.As(inner, &recovered) {
+			t.Fatal("missing panic cause")
+		}
+		inner = recovered
 	case "report":
 		cause = inner
 	case "policy", "joined":
@@ -53,7 +59,7 @@ func nestedCallbackFailure(t *testing.T, mode string) (error, error) {
 func TestNestedArgumentFault(t *testing.T) {
 	t.Parallel()
 	for _, stage := range []string{"decode", "bind", "encode"} {
-		for _, mode := range []string{"fault", "panic", "report", "policy", "joined"} {
+		for _, mode := range []string{"fault", "panic", "extracted", "report", "policy", "joined"} {
 			t.Run(stage+"/"+mode, func(t *testing.T) {
 				t.Parallel()
 				// Arrange.

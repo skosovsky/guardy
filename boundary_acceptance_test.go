@@ -258,7 +258,7 @@ func TestTechnicalCallbackReplacementAndFallbackDestinationChecks(t *testing.T) 
 func TestPublicErrorTextExcludesDiagnosticsAndCorrectionFeedback(t *testing.T) {
 	// Arrange.
 	cause := errors.New("private detector diagnostic SECRET")
-	fault := validatorFaultError(cause)
+	fault := validatorFaultError(t.Context(), cause)
 	retry := retryErrorFromReport(
 		FinishReport(
 			&Report{Action: ActionRetry, Feedback: "rewrite SECRET", Retryable: true},

@@ -26,7 +26,7 @@ func callbackCancellation(ctx context.Context, callbackErr error) error {
 }
 
 // cancellationOnly prevents sibling cancellation from hiding an independently failed check.
-func cancellationOnly(err error) bool {
+func cancellationOnly(err error, stop *parallelStopError) bool {
 	// A nested pipeline marks its cancellation as a fault for its own caller.
 	// The category marker is not an independent failure of this sibling check.
 	//nolint:errorlint // Inspect this node only; errors.As could skip independent joined causes.
@@ -35,18 +35,18 @@ func cancellationOnly(err error) bool {
 		// Panic is an independent failure even if its value unwraps to cancellation.
 		return false
 	case *ValidatorFaultError:
-		return cancellationOnly(fault.Failure.Cause)
+		return fault.stop == stop && cancellationOnly(fault.Failure.Cause, stop)
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		for _, cause := range joined.Unwrap() {
-			if !cancellationOnly(cause) {
+			if !cancellationOnly(cause, stop) {
 				return false
 			}
 		}
 		return len(joined.Unwrap()) > 0
 	}
 	if wrapped, ok := err.(interface{ Unwrap() error }); ok {
-		return cancellationOnly(wrapped.Unwrap())
+		return cancellationOnly(wrapped.Unwrap(), stop)
 	}
 	// The phase only issues cancellation. A deadline belongs to a different operation.
 	return errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
@@ -140,6 +140,7 @@ func (e *RetryError) ReportSnapshot() Report {
 
 // ValidatorFaultError carries system-fault metadata when a validator or pipeline infrastructure fails.
 type ValidatorFaultError struct {
+	stop    *parallelStopError
 	Cause   error
 	Failure PolicyFailure
 	report  Report
@@ -202,6 +203,7 @@ func errorFromDecision(rep *Report) error {
 	if rep.IsSystemFault() {
 		cloned := rep.Clone()
 		return &ValidatorFaultError{
+			stop:    nil,
 			Cause:   ErrValidatorFailed,
 			Failure: *policyFailureFromReport(cloned, ErrValidatorFailed),
 			report:  *cloned,
@@ -229,6 +231,9 @@ func nestedDecision(err error) Decision {
 	var result Decision
 	if err == nil {
 		return result
+	}
+	if _, panicked := any(err).(*ValidatorPanicError); panicked {
+		result.Disposition = DispositionSystemFault
 	}
 	policy, found := any(err).(*PolicyFailure)
 	if !found {
@@ -278,14 +283,16 @@ func validatorFaultReport(cause error) Report {
 	}
 }
 
-func validatorFaultError(cause error) error {
+func validatorFaultError(ctx context.Context, cause error) error {
 	report := validatorFaultReport(cause)
-	return validatorFaultErrorFromReport(&report, cause)
+	return validatorFaultErrorFromReport(ctx, &report, cause)
 }
 
-func validatorFaultErrorFromReport(report *Report, cause error) error {
+func validatorFaultErrorFromReport(ctx context.Context, report *Report, cause error) error {
+	stop := phaseStop(ctx)
 	normalized := normalizeReport(report)
 	return &ValidatorFaultError{
+		stop:    stop,
 		Cause:   cause,
 		Failure: *policyFailureFromReport(&normalized, causeOrDefault(cause, ErrValidatorFailed)),
 		report:  normalized,

@@ -109,7 +109,7 @@ func (p *Pipeline[T]) GuardDelivery(
 		var empty RunResult[T]
 		guarded := guardedOutputFromRun(empty, policy)
 		guarded.ConfigurationID = p.name
-		return deliveryFault(guarded, err)
+		return deliveryFault(ctx, guarded, err)
 	}
 	result, err := p.Run(ctx, scope, output)
 	guarded := guardedOutputFromRun(result, policy)
@@ -217,13 +217,13 @@ func validateDeliveryPolicy[T any](policy DeliveryPolicy) error {
 	return nil
 }
 
-func deliveryFault[T any](guarded GuardedDelivery[T], cause error) (GuardedDelivery[T], error) {
+func deliveryFault[T any](ctx context.Context, guarded GuardedDelivery[T], cause error) (GuardedDelivery[T], error) {
 	report := validatorFaultReport(cause)
 	report.Validator = defaultDeliveryPolicyValidator
 	report.PayloadKind = guarded.Kind
 	guarded.Reports = append(guarded.Reports, report)
 	guarded.Decision = DecisionFromReport(&report)
-	return suppressDelivery(guarded), validatorFaultErrorFromReport(&report, cause)
+	return suppressDelivery(guarded), validatorFaultErrorFromReport(ctx, &report, cause)
 }
 
 func applyDeliveryPolicy[T any](
@@ -233,13 +233,13 @@ func applyDeliveryPolicy[T any](
 ) (GuardedDelivery[T], error) {
 	kind, err := runDeliveryClassifier(policy.Classifier, guarded.Value)
 	if cancelErr := callbackCancellation(ctx, err); cancelErr != nil {
-		return deliveryFault(guarded, cancelErr)
+		return deliveryFault(ctx, guarded, cancelErr)
 	}
 	if err != nil {
-		return deliveryFault(guarded, err)
+		return deliveryFault(ctx, guarded, err)
 	}
 	if payloadKindPriority(kind) == 0 {
-		return deliveryFault(guarded, &DeliveryClassificationError{Code: "invalid_kind"})
+		return deliveryFault(ctx, guarded, &DeliveryClassificationError{Code: "invalid_kind"})
 	}
 	if payloadKindPriority(guarded.Kind) > payloadKindPriority(kind) {
 		kind = guarded.Kind

@@ -33,7 +33,7 @@ func WrapArgs[Req, Res any](
 		if scopeErr != nil {
 			var zero Res
 			payload := p.diagnostics("")
-			payload, fault := argsFault(payload, scopeErr)
+			payload, fault := argsFault(ctx, payload, scopeErr)
 			return zero, payload, fault
 		}
 		payload, err := p.Validate(ctx, scope, raw)
@@ -64,7 +64,7 @@ func WrapGuardedArgs[Req, Res any](
 		if scopeErr != nil {
 			var zero Res
 			payload := p.diagnostics("")
-			payload, fault := argsFault(payload, scopeErr)
+			payload, fault := argsFault(ctx, payload, scopeErr)
 			return zero, payload, fault
 		}
 		payload, err := p.Validate(ctx, scope, raw)
@@ -95,7 +95,7 @@ func WrapGuardedJSONArgs[Res any](
 		if scopeErr != nil {
 			var zero Res
 			payload := p.diagnostics("")
-			payload, fault := jsonArgsFault(payload, scopeErr)
+			payload, fault := jsonArgsFault(ctx, payload, scopeErr)
 			return zero, payload, fault
 		}
 		args, err := p.Validate(ctx, scope, raw)

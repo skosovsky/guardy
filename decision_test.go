@@ -72,7 +72,7 @@ func TestBoundaryErrors_ExposePolicyFailure(t *testing.T) {
 func TestValidatorFaultError_ExposesPolicyFailure(t *testing.T) {
 	t.Parallel()
 	// Arrange.
-	err := validatorFaultError(errors.New("boom"))
+	err := validatorFaultError(t.Context(), errors.New("boom"))
 
 	// Act.
 	var failure *PolicyFailure

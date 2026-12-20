@@ -180,10 +180,10 @@ func (p *JSONArgsPipeline) diagnostics(raw string) GuardedJSONArgs {
 func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, raw string) (GuardedJSONArgs, error) {
 	args := p.diagnostics(raw)
 	if p == nil || p.raw == nil {
-		return jsonArgsFault(args, errJSONArgsPipelineNil)
+		return jsonArgsFault(ctx, args, errJSONArgsPipelineNil)
 	}
 	if err := checkScopeRequirements(scope, p.RequiredScope()); err != nil {
-		return jsonArgsFault(args, err)
+		return jsonArgsFault(ctx, args, err)
 	}
 	result, err := p.raw.Run(ctx, scope, raw)
 	args.Reports = append([]Report(nil), result.Reports...)
@@ -212,13 +212,13 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 	}
 	canonical, encodeErr := json.Marshal(object)
 	if encodeErr != nil {
-		return jsonArgsFault(args, encodeErr)
+		return jsonArgsFault(ctx, args, encodeErr)
 	}
 	encoded := string(canonical)
 
 	rep, schemaErr := p.validateSchema(ctx, object)
 	if schemaErr != nil {
-		return jsonArgsFault(args, schemaErr)
+		return jsonArgsFault(ctx, args, schemaErr)
 	}
 	if rep != nil {
 		args.Reports = append(args.Reports, normalizeReport(rep))
@@ -232,17 +232,17 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 		args.Reports = append(args.Reports, checked.Reports...)
 		rep := refreshGuardedJSONArgsDecision(&args)
 		if finalErr != nil {
-			return args, validatorFaultErrorFromReport(rep, finalErr)
+			return args, validatorFaultErrorFromReport(ctx, rep, finalErr)
 		}
 		if e := errorFromDecision(rep); e != nil {
 			return args, e
 		}
 		if checked.Output != encoded {
-			return jsonArgsFault(args, errors.New("guardy: dynamic final guard mutated canonical bytes"))
+			return jsonArgsFault(ctx, args, errors.New("guardy: dynamic final guard mutated canonical bytes"))
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return jsonArgsFault(args, err)
+		return jsonArgsFault(ctx, args, err)
 	}
 	args.Object, args.SanitizedRaw = object, encoded
 	return args, nil
@@ -262,12 +262,12 @@ func (p *JSONArgsPipeline) validateSchema(ctx context.Context, object map[string
 	return rep, nil
 }
 
-func jsonArgsFault(args GuardedJSONArgs, cause error) (GuardedJSONArgs, error) {
+func jsonArgsFault(ctx context.Context, args GuardedJSONArgs, cause error) (GuardedJSONArgs, error) {
 	args.Object, args.SanitizedRaw = nil, ""
 	args.Reports = appendCompletedObservations(args.Reports, cause)
 	args.Reports = append(args.Reports, validatorFaultReport(cause))
 	rep := refreshGuardedJSONArgsDecision(&args)
-	return args, validatorFaultErrorFromReport(rep, cause)
+	return args, validatorFaultErrorFromReport(ctx, rep, cause)
 }
 
 func refreshGuardedJSONArgsDecision(args *GuardedJSONArgs) *Report {

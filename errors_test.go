@@ -28,7 +28,7 @@ func TestBlockError_UnwrapAndDisposition(t *testing.T) {
 func TestValidatorFaultError_SystemFault(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("boom")
-	err := validatorFaultError(cause)
+	err := validatorFaultError(t.Context(), cause)
 	if !errors.Is(err, ErrValidatorFailed) {
 		t.Fatal("expected ErrValidatorFailed")
 	}

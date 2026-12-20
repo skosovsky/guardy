@@ -46,7 +46,11 @@ including denials and corrections. A nested denial stops binding. Parallel
 checks retain all independent failures even after sibling cancellation.
 A retry does not cancel the phase. A denial may stop cooperative siblings
 with context.Canceled, preserving classifications from completed checks.
-An independent child deadline still takes priority over the denial. Ordinary post-bind
+An independent child deadline still takes priority over the denial. A nested
+boundary records whether the same phase had already stopped when it failed.
+An earlier cancellation stays independent. A bare context.Canceled returned
+after the phase stops has no provenance and signals cooperative cancellation.
+The parent deadline is checked again after all validators finish. Ordinary post-bind
 domain errors remain corrections. SemanticValidator and LLMJudge
 also check context before/after their synchronous callback when called directly;
 Pipeline projects their errors into canonical faults. Cancellation is cooperative:

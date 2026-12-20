@@ -6,28 +6,40 @@ import (
 	"fmt"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 func TestIndependentParallelCancellation(t *testing.T) {
 	for _, final := range []bool{false, true} {
 		for _, action := range []Action{ActionBlock, ActionRetry} {
 			t.Run(fmt.Sprintf("final=%t/%s", final, action), func(t *testing.T) {
-				synctest.Test(t, func(t *testing.T) { testParallelCancellation(t, final, action) })
+				synctest.Test(t, func(t *testing.T) { testParallelCancellation(t, final, action, false) })
 			})
 		}
+		t.Run(fmt.Sprintf("final=%t/prior-cancel", final), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { testParallelCancellation(t, final, ActionBlock, true) })
+		})
 	}
 }
 
-func testParallelCancellation(t *testing.T, final bool, action Action) {
+func testParallelCancellation(t *testing.T, final bool, action Action, nested bool) {
 	t.Helper()
 	// Arrange.
 	ready := make(chan struct{})
 	cause := context.Canceled
-	if action == ActionBlock {
+	if action == ActionBlock && !nested {
 		cause = context.DeadlineExceeded
 	}
 	slow := ValidatorFunc[string](func(ctx context.Context, s string) (string, *Report, error) {
 		failure := fmt.Errorf("child: %w", cause)
+		if nested {
+			child := MustNewPipeline(
+				WithSequential(ValidatorFunc[string](func(context.Context, string) (string, *Report, error) {
+					return "", nil, cause
+				})),
+			)
+			_, failure = child.Run(ctx, nil, s)
+		}
 		close(ready)
 		if action == ActionBlock {
 			<-ctx.Done()
@@ -105,4 +117,34 @@ func TestEvidenceAfterSiblingCancel(t *testing.T) {
 			pf.Decision.PayloadKind,
 		)
 	}
+}
+
+func TestDeadlineDuringParallelCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		ready := make(chan struct{})
+		failure := errors.New("detector")
+		fault := ValidatorFunc[string](func(context.Context, string) (string, *Report, error) {
+			<-ready
+			return "", nil, failure
+		})
+		cleanup := ValidatorFunc[string](func(inner context.Context, s string) (string, *Report, error) {
+			close(ready)
+			<-inner.Done()
+			<-ctx.Done()
+			return s, nil, inner.Err()
+		})
+		p := MustCompileJSONArgs(MustNewPipeline(WithParallel(fault, cleanup)), nil)
+
+		// Act.
+		got, err := p.Validate(ctx, nil, faultInput)
+
+		// Assert.
+		checkFaultProjection(t, got.Decision, err, failure)
+		if !errors.Is(err, context.DeadlineExceeded) || got.Object != nil || got.SanitizedRaw != "" {
+			t.Fatal("missing deadline or data retained")
+		}
+	})
 }
