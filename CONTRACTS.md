@@ -647,6 +647,55 @@ still preserves delegated reports/errors and existing payload/metadata privacy.
 Instrument/provider lifecycle and any already created instrument stay provider-owned;
 setup cannot roll back provider effects. Per-call telemetry is not delivery approval.
 
+### Validator telemetry
+
+One call is one entry into the wrapped validator. Cancellation before entry
+emits nothing. These measurements do not establish delivery to a sink.
+
+| Signal | Sequential | Parallel | Value |
+| --- | --- | --- | --- |
+| `guardy.validator.calls` | Yes | Yes | Int64 counter adds 1 per call |
+| `guardy.validator.latency_ms` | Yes | Yes | Float64 histogram records one duration in milliseconds |
+| `guardy.validator.parallel` | No | Yes | Child of the current span when traced |
+
+`WithMeter(nil)` disables both metrics. `WithTracer(nil)` disables spans.
+Neither changes validation. A sampler can drop the span while both metric
+points and the decision remain available.
+
+| Call | `guardy.disposition` | `guardy.outcome` | `guardy.error` | Parallel status |
+| --- | --- | --- | --- | --- |
+| Pass | none | pass | false | Ok |
+| Sequential redact | none | redact | false | No span |
+| Deny | terminal_deny | terminal_deny | false | Ok |
+| Correction | retryable_correction | retryable_correction | false | Ok |
+| Nonfatal shadow block | none | pass | false | Ok |
+| System fault even without a Go error, invalid report, returned error including cancellation, panic | system_fault | system_fault | true | Error |
+
+The parallel status descriptions are `ok` and `validator error`. The wrapper
+finishes its span without recording an exception event and leaves panic
+recovery to the pipeline. Orchestration errors detected after the validator
+returns are outside this measurement.
+
+| Shared span and metric attributes | Source and bounds |
+| --- | --- |
+| `guardy.phase` | `sequential` or `parallel` |
+| `guardy.disposition`, `guardy.error`, `guardy.outcome` | Effective decision as above |
+| `guardy.observed_disposition`, `guardy.observation` | Decision with shadow disabled and observation flag. A nonfatal shadow block records `terminal_deny` and true. Execution errors record `system_fault` and false. |
+| `guardy.action`, `guardy.severity` | Report action if present, severity only for low, medium, high or critical |
+| `guardy.validator`, `guardy.code` | `WithAllowedMetadata` uses separate exact allowlists of static, non-sensitive identifiers, each 1–128 bytes. Other labels are omitted. |
+
+The middleware excludes scope, reason, feedback, score, safe messages, report
+mutation text, raw errors and panic values. `WithIncludePayloads` defaults to
+false. Only an explicit opt-in adds string input and output to parallel spans
+as `guardy.input` and `guardy.output` after normal return. Neither is a metric
+attribute. The host controls its own instrumentation, resources and exporters.
+
+The optional module has no metry dependency. The metry v0.11.0 profile and
+an explicit host SDK both used schema `https://opentelemetry.io/schemas/1.45.0`
+with SDK v1.48.0. metry v0.10.2 tries to merge schema 1.43.0 into that
+resource and fails with `resource.ErrSchemaURLConflict`. Stop setup on that
+error. Do not attach the conflicting provider.
+
 ## HTTP request limits and body ownership (T10)
 
 Guard returns (middleware, error); MustGuard is the explicit static wrapper. Nil

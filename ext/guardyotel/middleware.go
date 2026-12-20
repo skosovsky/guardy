@@ -2,6 +2,7 @@ package guardyotel
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"time"
 
@@ -203,28 +204,26 @@ func (r *recorder[T]) validate(ctx context.Context, next guardy.Validator[T], in
 	}
 
 	start := time.Now()
+	var span trace.Span
 	if phase == guardy.ValidationPhaseParallel && r.cfg.Tracer != nil {
-		var span trace.Span
 		ctx, span = r.cfg.Tracer.Start(ctx, "guardy.validator.parallel")
-		defer span.End()
-
-		out, rep, err := next.Validate(ctx, input)
-		attrs := r.reportAttrs(phase, rep, err)
-		span.SetAttributes(attrs...)
-		if callDecision(rep, err).IsSystemFault() {
-			span.SetStatus(codes.Error, "validator error")
-		} else {
-			span.SetStatus(codes.Ok, "ok")
-		}
-		if payloadAttrs := payloadAttributes(r.cfg.IncludePayloads, input, out); len(payloadAttrs) > 0 {
-			span.SetAttributes(payloadAttrs...)
-		}
-		r.recordMetrics(ctx, phase, rep, err, time.Since(start))
-		return out, rep, err
+		// A directly deferred SDK End may record the panic value as an exception.
+		defer func() { span.End() }()
 	}
 
+	// Leave recovery and the original panic value to the caller.
+	completed := false
+	defer func() {
+		if !completed {
+			r.record(ctx, span, phase, nil, errors.New("validator interrupted"), time.Since(start))
+		}
+	}()
 	out, rep, err := next.Validate(ctx, input)
-	r.recordMetrics(ctx, phase, rep, err, time.Since(start))
+	completed = true
+	r.record(ctx, span, phase, rep, err, time.Since(start))
+	if span != nil && r.cfg.IncludePayloads {
+		span.SetAttributes(payloadAttributes(true, input, out)...)
+	}
 	return out, rep, err
 }
 
@@ -277,14 +276,23 @@ func callDecision(rep *guardy.Report, err error) guardy.Decision {
 	return guardy.DecisionFromReport(rep)
 }
 
-func (r *recorder[T]) recordMetrics(
+func (r *recorder[T]) record(
 	ctx context.Context,
+	span trace.Span,
 	phase guardy.ValidationPhase,
 	rep *guardy.Report,
 	err error,
 	elapsed time.Duration,
 ) {
 	attrs := r.reportAttrs(phase, rep, err)
+	if span != nil {
+		span.SetAttributes(attrs...)
+		if callDecision(rep, err).IsSystemFault() {
+			span.SetStatus(codes.Error, "validator error")
+		} else {
+			span.SetStatus(codes.Ok, "ok")
+		}
+	}
 	if r.calls != nil {
 		r.calls.Add(ctx, 1, metric.WithAttributes(attrs...))
 	}
