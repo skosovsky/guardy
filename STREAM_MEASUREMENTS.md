@@ -250,3 +250,50 @@ Nine short stream fixtures passed all 157 visits. The one deliberately
 incorrect transport filter missed seven of eleven cases, detecting the planted
 defect. This supports exposing VisitPartitions for tests. No application
 migration is required.
+
+### 2026-12-21 rerun after transport accounting changes
+
+After moving the two-write tests to the shared generator and updating
+transport error handling, we repeated the entire ten-pair comparison above
+on dbda4a1 against dfe4b9d. Same toolchain, hardware, settings, workload
+files and units. This table supersedes the earlier candidate for release
+assessment. The two-write fixtures keep both edge cuts and both Write calls.
+The best-effort UTF-8 example checks only its own fixed input and policy.
+
+| Workload | ns/op | B/op | allocs/op | Copy B | Scan visits | Peak B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| long-newline/1024/1 | 32689 / 32452.5 | 4416 | 28 | 3071 | 1024 | 1024 |
+| long-newline/1024/17 | 8325.5 / 8586 | 4680 | 24 | 3119 | 1024 | 1025 |
+| long-newline/1024/1024 | 6657.5 / 5413 | 3392 | 18 | 2048 | 1024 | 1024 |
+| many-short-units/1024/1 | 666447.5 / 835733 | 397900 / 397901 | 7173 | 2049 | 1024 | 2 |
+| many-short-units/1024/17 | 698828 / 789660 | 397963.5 | 7173 | 2049 | 1024 | 34 |
+| many-short-units/1024/1024 | 822893.5 / 697038 | 398916.5 / 398917 | 7172 | 2048 | 1024 | 1024 |
+| long-newline/65536/1 | 2003907.5 / 2174178 | 197952.5 / 197953.5 | 34 | 196607 | 65536 | 65536 |
+| long-newline/65536/17 | 467250 / 396988 | 218953 / 218954 | 30 | 200687 | 65536 | 65537 |
+| long-newline/65536/65536 | 324756 / 221766 | 132417 / 132416.5 | 18 | 131072 | 65536 | 65536 |
+| many-short-units/65536/1 | 43608520 / 44810666 | 25428806 / 25428782 | 458758 | 131073 | 65536 | 2 |
+| many-short-units/65536/17 | 48201807 / 40294094 | 25428894 / 25428896 | 458759 / 458758.5 | 131073 | 65536 | 34 |
+| many-short-units/65536/65536 | 44186032 / 46843312 | 25494378 / 25494328 | 458758 / 458757 | 131072 | 65536 | 65536 |
+| PipelineRunPolicies/0 | 49.82 / 51.895 | 32 | 2 | — | — | — |
+| PipelineRunPolicies/1 | 156.65 / 168.7 | 80 | 3 | — | — | — |
+| PipelineRunPolicies/8 | 534.8 / 461.2 | 80 | 3 | — | — | — |
+| PipelineRunPolicies/64 | 3509 / 3579 | 80 | 3 | — | — | — |
+| BindNumbers/16 | 2031 / 2001 | 904 | 13 | — | — | — |
+| BindNumbers/256 | 22945.5 / 21049.5 | 7193 | 21 | — | — | — |
+| BindNumbers/4096 | 391583 / 368952 | 171007 / 171003.5 | 32 | — | — | — |
+
+Benchstat flagged slower one-byte writes on many-short-units/1024
+(+25.40%, p<0.001) and long-newline/65536 (+8.50%, p=0.029).
+The former also used one additional byte per operation (p=0.032).
+Three cases appeared faster (long-newline/1024/1024, long-newline/65536/65536
+and many-short-units/65536/17). These exploratory comparisons are unadjusted
+for multiple testing.
+
+For the two slower cases we ran another 20 alternating pairs at 600 ms
+per case, candidate first in odd pairs. Medians were 828.2 vs 896.5 µs
+(p=0.429) and 2.453 vs 2.603 ms (p=0.253). The former's B/op difference
+also lost significance (p=0.354). Both candidate medians remained higher.
+Copy, scan, peak and allocation counts agreed in the repeated cases.
+These results leave room for small effects. They do not establish a
+reproducible regression or a general speedup. Keep the checks in place
+and make no performance change on this evidence.
