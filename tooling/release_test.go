@@ -163,6 +163,9 @@ func TestReleaseRecoveryAfterRejectedPush(t *testing.T) {
 	if err == nil {
 		t.Fatalf("rejected push succeeded: %s", out)
 	}
+	if out, err = f.invoke(t, "abandon"); err == nil || f.refs(t) != f.initialRefs {
+		t.Fatal("discarded rejected push", out)
+	}
 	record := filepath.Join(f.repo, ".git/library-releases/active")
 	candidate := string(read(t, filepath.Join(record, "candidate")))
 	if err = os.Remove(hook); err != nil {
@@ -555,29 +558,42 @@ func TestReleaseRecoversMissingRemoteMainBeforePreparation(t *testing.T) {
 
 func TestReleaseEveryGatePreventsPublication(t *testing.T) {
 	t.Parallel()
-	targets := []string{"lint", "test", "test-integration", "test-e2e", "test-live", "vuln", "cover", "fuzz", "bench"}
+	targets := []string{
+		"modules",
+		"lint",
+		"test",
+		"test-integration",
+		"test-e2e",
+		"test-live",
+		"vuln",
+		"cover",
+		"fuzz",
+		"bench",
+	}
 	for _, gate := range targets {
 		t.Run(gate, func(t *testing.T) {
 			t.Parallel()
 			// Arrange: make only the selected gate fail in committed source.
 			f := newReleaseFixture(t)
-			makefile := "modules:\n\t@printf '.\\npackages/test\\n'\n"
 			var gates strings.Builder
 			for _, target := range targets {
 				result := "true"
 				if target == gate {
-					result = "false"
+					result = `test ! -f ../gate-modules.log`
 				}
 				fmt.Fprintf(&gates, "%s:\n\t@%s\n", target, result)
+				if target == "modules" {
+					gates.WriteString("\t@printf '.\\npackages/test\\n'\n")
+				}
 			}
-			write(t, filepath.Join(f.repo, "Makefile"), []byte(makefile+gates.String()))
+			write(t, filepath.Join(f.repo, "Makefile"), []byte(gates.String()))
 			command(t, f.repo, nil, "git", "add", "Makefile")
 			command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "failing gate")
 			f.source = command(t, f.repo, nil, "git", "rev-parse", "HEAD")
 			// Act.
 			output, err := f.invoke(t, "patch", f.source)
 			// Assert.
-			if err == nil {
+			if err == nil || !strings.Contains(string(read(t, f.record("gate-"+gate+".log"))), "exit 2") {
 				t.Fatalf("failed gate accepted: %s", output)
 			}
 			if refs := command(t, f.repo, nil, "git", "ls-remote", "--refs", f.remote); refs != f.initialRefs {

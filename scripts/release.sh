@@ -107,7 +107,7 @@ remote_main() {
 fast_forward() {
   remote_main || fail 'cannot read existing remote main'
   git -C "$checkout" merge-base --is-ancestor "$remote_oid" "$source" || fail 'remote main cannot fast-forward to selected source'
-  if [[ -e "$active/attempted" ]]; then
+  if [[ $(get attempted) == yes ]]; then
     [[ "$remote_oid" == "$(get remote-main)" ]] || fail 'main changed since publication attempt'
   else
     put remote-main "$remote_oid"
@@ -127,7 +127,7 @@ observe() {
   done < "$active/refs"
   if (( total == 0 )); then put status unknown; return 1
   elif (( count == total && delivered == 1 )); then put status complete
-  elif [[ -f "$active/attempted" && "$remote_oid" != "$(get remote-main)" ]]; then put status partial
+  elif [[ $(get attempted) == yes && "$remote_oid" != "$(get remote-main)" ]]; then put status partial
   elif (( count == 0 )); then put status none
   else put status partial; fi
 }
@@ -136,6 +136,7 @@ load() {
   [[ $(get format) == 4 ]] || fail 'unsupported active record format; recover using its original tooling revision'
   [[ $(get branch) == refs/heads/main ]] || fail 'release branch record changed'
   [[ $(get remote) == "$remote" ]] || fail "origin destination changed"
+  case "$(get attempted)" in yes|no) ;; *) fail "invalid attempt record";; esac
   source=$(get source); version=$(get version); kind=$(get kind)
   [[ "$source" =~ ^[0-9a-f]{40}$ && "$version" =~ ^v[01]\.[0-9]+\.[0-9]+$ ]] || fail 'invalid source/version record'
   [[ "$kind" == patch || "$kind" == break ]] || fail 'invalid release kind'
@@ -246,6 +247,19 @@ check_tag() {
     fi
   done
 }
+check_initial_refs() {
+  local snapshot
+  [[ $(destination) == "$remote" ]] || fail 'destination changed'
+  check_url "$repo"
+  snapshot=$(git ls-remote --refs -- "$remote" refs/heads/main 'refs/tags/*' | LC_ALL=C sort) ||
+    fail 'cannot read initial refs'
+  get initial-main >/dev/null
+  get initial-tags >/dev/null
+  {
+    printf '%s\trefs/heads/main\n' "$(get initial-main)"
+    sed '/^$/d' "$active/initial-tags"
+  } | LC_ALL=C sort | cmp -s - <(printf '%s\n' "$snapshot") || fail 'remote main or tags changed'
+}
 current_version() {
   local saved=$version ref oid
   [[ $(destination) == "$remote" ]] || fail 'destination changed'
@@ -260,7 +274,7 @@ receipt() {
 }
 verify_candidate() {
   if [[ ! -e "$active/verified" ]]; then
-    [[ ! -e "$active/attempted" ]] || fail 'missing verification after delivery attempt'
+    [[ $(get attempted) == no ]] || fail 'missing verification after delivery attempt'
     graph verify
     validate
     put verified "$(receipt)"
@@ -280,20 +294,19 @@ case "$operation" in
  inspect)
   load
   if [[ $(get phase) == prepared ]]; then
-    put status unknown
     validate
+    put status unknown
     observe || true
-  elif [[ $(get phase) != preparing || -e "$active/attempted" ]]; then
+  elif [[ $(get phase) != preparing || $(get attempted) != no ]]; then
     fail 'inconsistent publication phase'
   fi
   for field in format branch remote-main source version kind phase candidate status; do [[ ! -f "$active/$field" ]] || printf '%s: %s\n' "$field" "$(get "$field")"; done
   exit 0;;
  abandon)
   load
-  [[ ! -e "$active/attempted" && $(get status) == none ]] || fail 'cannot discard attempted or uncertain publication'
-  remote_main || fail 'unknown remote main'
-  [[ "$remote_oid" == "$(get initial-main)" ]] || fail 'remote main changed'
-  rows=$(git ls-remote --refs -- "$remote" 'refs/tags/*')
+  [[ $(get attempted) == no && $(get status) == none ]] || fail 'cannot discard attempted or uncertain publication'
+  case "$(get phase)" in preparing|prepared) ;; *) fail 'invalid preparation phase';; esac
+  rows=$(get initial-tags)
   # Preserve a damaged preparation for inspection. Derive the complete tag
   # inventory from the recorded source without running its damaged copy.
   preflight=$(mktemp -d "$base/preflight.XXXXXXXX")
@@ -305,6 +318,7 @@ case "$operation" in
     ref="refs/tags/$version"; [[ "$module" == . ]] || ref="refs/tags/$module/$version"
     [[ -z $(printf '%s\n' "$rows" | awk -v r="$ref" '$2==r') ]] || fail 'remote tag exists'
   done < "$active/modules"
+  check_initial_refs
   mkdir -p "$base/history"
   archive=$(mktemp -d "$base/history/abandoned.XXXXXXXX")
   mv "$active" "$archive/transaction"; exit 0;;
@@ -331,6 +345,7 @@ case "$operation" in
     notice
     preflight=$(mktemp -d "$base/preflight.XXXXXXXX")
     active=$preflight
+    put attempted no
     put format 4; put branch refs/heads/main
     put source "$source"; put version "$version"; put kind "$kind"; put remote "$remote"; put phase preparing; put status none
     checkout="$active/checkout"
@@ -359,6 +374,8 @@ case "$operation" in
     fi
     fast_forward
     put initial-main "$remote_oid"
+    put initial-tags "$rows"
+    check_initial_refs
     mv "$active" "$base/active"
     preflight=
     active="$base/active"
@@ -367,7 +384,7 @@ case "$operation" in
  *) fail 'usage: release.sh patch|break [SOURCE] | inspect|resume|finish|abandon';;
 esac
 if [[ $(get phase) != prepared ]]; then
-  [[ $(get phase) == preparing && ! -e "$active/attempted" ]] || fail 'invalid preparation phase'
+  [[ $(get phase) == preparing && $(get attempted) == no ]] || fail 'invalid preparation phase'
   if [[ -f "$active/candidate" ]]; then
     [[ $(git -C "$checkout" rev-parse HEAD) == "$(get candidate)" ]] || fail 'interrupted candidate identity changed'
     candidate_clean 'interrupted candidate is dirty'

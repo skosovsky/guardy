@@ -53,7 +53,7 @@ and directory-prefixed tags. A refusal retains the candidate.
 
 The common Git directory holds library-releases/active, with plain text
 source, candidate, version, kind, remote, initial-main, module paths, refs,
-phase, status and verification receipt. Gate logs are outside the checkout.
+initial tags, phase, attempt state, status and verification receipt. Gate logs are outside the checkout.
 Never edit the record. Check for a running process before treating a lock as stale.
 Recover older formats with their original tooling.
 
@@ -66,7 +66,19 @@ resume and finish even when all refs are present. Changed identities block
 publication. After delivery, main may have advanced if it contains source.
 Only make release-finish archives a verified complete publication.
 
-For failed preparation before any push attempt, make release-abandon checks
-the original remote main and absence of every planned tag, then moves the
-transaction to history. Restart on the corrected source. Unknown state,
-a changed remote, or an attempted send forbids abandonment.
+Preparation starts with phase preparing, status none and attempted=no.
+After sealing the candidate the phase becomes prepared. A failed local
+validation during release-inspect leaves the delivery status intact. Repeating
+inspect is safe. A dirty checkout blocks resume even if the status is none.
+Before push the script records attempted=yes permanently and marks delivery
+unknown. Only a successful observation can resolve an unknown result.
+
+For failed preparation use make release-abandon. It requires an explicit
+attempted=no, status none and a preparing or prepared transaction. It rebuilds
+the inventory from the recorded source, checks the destination again and
+compares remote main and every tag name and object ID with the initial
+snapshot. A missing record, failed read, changed ref or destination, uncertain
+result or prior attempt blocks archival. Keep active intact on failure.
+On success find the checkout, diagnostics and logs under
+library-releases/history/abandoned.*/transaction. Start again on the corrected
+source with a new SHA.

@@ -324,3 +324,128 @@ func TestReleaseRefPathCollision(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseDirtyInspection(t *testing.T) {
+	t.Parallel()
+	// Arrange. A failed fuzz run leaves a reproduction in the sealed checkout.
+	f := newReleaseFixture(t)
+	command(t, f.remote, nil, "git", "update-ref", "refs/tags/v0.14.3", "main")
+	before := f.refs(t)
+	file := filepath.Join(f.repo, "Makefile")
+	original := read(t, file)
+	write(t, file, append(original, []byte("fuzz:\n\t@echo sample > corpus.tmp && false\n")...))
+	source := f.commit(t)
+	if out, err := f.invoke(t, "patch", source); err == nil || strings.Contains(out, "Destination:") {
+		t.Fatal(out)
+	}
+	t.Logf("initial refs %s, phase %s", before, read(t, f.record("phase")))
+	if !strings.Contains(string(read(t, f.record("gate-fuzz.log"))), "exit 2") {
+		t.Fatal("expected fuzz failure")
+	}
+
+	// Act. Neither inspection nor a rejected resume may prevent safe archival.
+	for _, op := range []string{"inspect", "inspect", "resume"} {
+		out, err := f.invoke(t, op)
+		t.Logf("%s: %s status %s", op, out, read(t, f.record("status")))
+		if err == nil || !strings.Contains(out, "candidate is dirty") || f.refs(t) != before {
+			t.Error(op, out)
+		}
+	}
+	if string(read(t, f.record("attempted"))) != "no\n" || string(read(t, f.record("status"))) != "none\n" {
+		t.Fatal("unexpected attempt")
+	}
+	if out, err := f.invoke(t, "abandon"); err != nil {
+		t.Fatal(out)
+	}
+
+	// Assert. Preserve evidence and restart without sending the corrected source.
+	history := filepath.Join(filepath.Dir(f.record("")), "history/abandoned.*/transaction")
+	archives, err := filepath.Glob(history)
+	if err != nil || len(archives) != 1 || f.refs(t) != before {
+		t.Fatal(archives, err)
+	}
+	if string(read(t, filepath.Join(archives[0], "checkout/corpus.tmp"))) != "sample\n" ||
+		!strings.Contains(string(read(t, filepath.Join(archives[0], "gate-fuzz.log"))), "exit 2") {
+		t.Fatal("lost diagnostic")
+	}
+	write(t, file, original)
+	fixed := f.commit(t)
+	out, err := f.answer(t, "n", "patch", fixed)
+	if err == nil || !strings.Contains(out, "aborted") || !strings.Contains(out, fixed) || f.refs(t) != before {
+		t.Fatal(out)
+	}
+}
+
+func TestReleaseAbandonEvidence(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"unknown", "missing", "offline", "destination", "main", "tag", "planned"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			// Arrange. Stop in preparation before any delivery is possible.
+			f := newReleaseFixture(t)
+			write(t, filepath.Join(f.repo, "reject-check"), nil)
+			if out, err := f.invoke(t, "patch", f.commit(t)); err == nil {
+				t.Fatal(out)
+			}
+			if string(read(t, f.record("attempted"))) != "no\n" {
+				t.Fatal("expected unsent preparation")
+			}
+			f.invalidateEvidence(t, mode)
+
+			// Act.
+			out, err := f.invoke(t, "abandon")
+
+			// Assert.
+			if err == nil || string(read(t, f.record("phase"))) != "preparing\n" {
+				t.Fatal(out)
+			}
+		})
+	}
+}
+
+func TestReleaseReceiptMismatch(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	f := newReleaseFixture(t)
+	if out, err := f.answer(t, "n", "patch"); err == nil || !strings.Contains(out, "aborted") {
+		t.Fatal(out)
+	}
+	receipt := string(read(t, f.record("verified")))
+	for _, field := range []string{"candidate", "modules"} {
+		// Act. Change only the recorded proof.
+		value := string(read(t, f.record(field)))
+		changed := strings.Replace(receipt, value, "other\n", 1)
+		write(t, f.record("verified"), []byte(changed))
+		out, err := f.invoke(t, "resume")
+
+		// Assert.
+		if err == nil || !strings.Contains(out, "verification mismatch") || f.refs(t) != f.initialRefs {
+			t.Fatal(field, out)
+		}
+	}
+}
+
+func (f releaseFixture) invalidateEvidence(t *testing.T, mode string) {
+	t.Helper()
+	switch mode {
+	case "unknown":
+		write(t, f.record("status"), []byte("unknown\n"))
+	case "missing":
+		if err := os.Rename(f.record("attempted"), f.record("lost")); err != nil {
+			t.Fatal(err)
+		}
+	case "offline":
+		if err := os.Rename(f.remote, f.remote+"-offline"); err != nil {
+			t.Fatal(err)
+		}
+	case "destination":
+		command(t, f.repo, nil, "git", "clone", "--bare", f.remote, f.remote+"-copy")
+		command(t, f.repo, nil, "git", "remote", "set-url", "origin", f.remote+"-copy")
+	case "main":
+		command(t, f.remote, nil, "git", "update-ref", "-d", "refs/heads/main")
+	case "tag":
+		command(t, f.remote, nil, "git", "update-ref", "refs/tags/unrelated", "main")
+	case "planned":
+		command(t, f.remote, nil, "git", "update-ref", "refs/tags/packages/test/v0.0.1", "main")
+	}
+}
