@@ -91,3 +91,19 @@ func appendCompletedObservations(reports []Report, cause error) []Report {
 	}
 	return reports
 }
+
+// A canceled nested boundary may have classified data before starting its
+// interrupted stage. Retain only that classification, not its fault disposition.
+func completedBeforeStop(completed *Report, cause error) *Report {
+	kind := nestedDecision(cause).PayloadKind
+	if kind == PayloadSafeUserText {
+		return completed
+	}
+	if completed == nil {
+		return &Report{PayloadKind: kind}
+	}
+	if payloadKindPriority(kind) > payloadKindPriority(completed.PayloadKind) {
+		completed.PayloadKind = kind
+	}
+	return completed
+}

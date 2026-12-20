@@ -48,7 +48,8 @@ func cancellationOnly(err error) bool {
 	if wrapped, ok := err.(interface{ Unwrap() error }); ok {
 		return cancellationOnly(wrapped.Unwrap())
 	}
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	// The phase only issues cancellation. A deadline belongs to a different operation.
+	return errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 }
 
 var (

@@ -343,20 +343,6 @@ func shouldShortCircuitValidator(rep *Report) bool {
 	return nr.IsRetryableCorrection() || nr.IsTerminalDeny() || nr.IsSystemFault()
 }
 
-func recordParallelDecision(rep *Report, block, retry **Report, cancel context.CancelFunc) {
-	nr := normalizeReport(rep)
-	if nr.IsRetryableCorrection() {
-		if *retry == nil {
-			*retry = rep
-		}
-		return
-	}
-	if (nr.IsTerminalDeny() || nr.IsSystemFault()) && *block == nil {
-		*block = rep
-		cancel()
-	}
-}
-
 func (p *Pipeline[T]) finalizeResult(output T, reports []Report) RunResult[T] {
 	kind := AggregatePayloadKind(reports)
 	out := output
@@ -528,8 +514,6 @@ func (p *Pipeline[T]) run(
 
 	var (
 		mu       sync.Mutex
-		block    *Report
-		retry    *Report
 		slowReps []Report
 		faults   []error
 	)
@@ -545,26 +529,29 @@ func (p *Pipeline[T]) run(
 			if validateErr == nil && unchanged != nil && !unchanged(out) {
 				validateErr = errFinalMutation
 			}
-			if ctxErr := gctx.Err(); ctxErr != nil {
-				validateErr = errors.Join(validateErr, ctxErr)
+			phaseErr := gctx.Err()
+			if phaseErr != nil {
+				validateErr = errors.Join(validateErr, phaseErr)
 			}
 			if validateErr != nil {
-				mu.Lock()
-				slowReps = appendCompletedObservations(slowReps, validateErr)
-				mu.Unlock()
-				// A sibling deny cancels cooperative checks; genuine detector faults
-				// still outrank deny/retry in the canonical result.
-				if errors.Is(validateErr, context.Canceled) && cancellationOnly(validateErr) && ctx.Err() == nil {
-					mu.Lock()
-					stopped := block != nil || retry != nil
-					mu.Unlock()
-					if stopped {
-						return nil
-					}
+				// Only a real stop by a sibling can suppress cooperative cancellation.
+				stopped := phaseErr != nil && phase2Ctx.Err() != nil && ctx.Err() == nil &&
+					cancellationOnly(validateErr)
+				completed := CompletedReportFromError(validateErr)
+				if stopped {
+					completed = completedBeforeStop(completed, validateErr)
 				}
 				mu.Lock()
-				faults = append(faults, validateErr)
+				if completed != nil {
+					slowReps = append(slowReps, normalizeReport(completed))
+				}
+				if !stopped {
+					faults = append(faults, validateErr)
+				}
 				mu.Unlock()
+				if stopped {
+					return nil
+				}
 				return validateErr
 			}
 			if rep != nil && rep.Action == ActionRedact {
@@ -580,9 +567,9 @@ func (p *Pipeline[T]) run(
 				mu.Unlock()
 			}
 			if rep != nil && shouldShortCircuitValidator(rep) {
-				mu.Lock()
-				recordParallelDecision(rep, &block, &retry, cancelPhase2)
-				mu.Unlock()
+				if !rep.IsRetryableCorrection() {
+					cancelPhase2()
+				}
 				return nil
 			}
 			if rep.IsObservation() {
