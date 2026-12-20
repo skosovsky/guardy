@@ -69,12 +69,26 @@ func argsDisposition(err error) guardy.FailureDisposition {
 		return guardy.DispositionSystemFault
 	}
 	switch e := err.(type) { //nolint:errorlint // Inspect siblings independently before descending into causes.
+	case *guardy.CompletedObservationsError:
+		return completedDisposition(e)
 	case interface{ Unwrap() error }:
 		return argsDisposition(e.Unwrap())
 	case interface{ Unwrap() []error }:
 		return joinedDisposition(e.Unwrap())
 	}
 	return guardy.DispositionSystemFault
+}
+
+func completedDisposition(e *guardy.CompletedObservationsError) guardy.FailureDisposition {
+	completed := guardy.DecisionFromReport(e.CompletedReport())
+	if completed.IsSystemFault() {
+		return guardy.DispositionSystemFault
+	}
+	underlying := argsDisposition(e.Unwrap())
+	if completed.IsTerminal() && underlying == guardy.DispositionRetryableCorrection {
+		return guardy.DispositionTerminalDeny
+	}
+	return underlying
 }
 
 func joinedDisposition(children []error) guardy.FailureDisposition {

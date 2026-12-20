@@ -139,3 +139,60 @@ func checkRecoveredScope(t *testing.T, recovered, cause error) {
 		verifyScopeFailure(t, dynamic, cause, wrapped, deadline)
 	}
 }
+
+func TestIntegrationCompletedScopeDecision(t *testing.T) {
+	t.Parallel()
+	raw := g.MustNewPipeline[string]()
+	_, correction := g.MustCompileJSONArgs(raw, nil).Validate(t.Context(), nil, "[]")
+	if !errors.Is(correction, g.ErrRetryRequested) {
+		t.Fatal("expected a correction")
+	}
+	for _, tc := range []struct {
+		name   string
+		report g.Report
+		code   toolsy.ErrorCode
+	}{
+		{"fault", g.Report{Disposition: g.DispositionSystemFault}, toolsy.CodeInternal},
+		{"block", g.Report{Action: g.ActionBlock}, toolsy.CodePolicyDenied},
+		{"pass", g.Report{Action: g.ActionPass}, toolsy.CodeValidationFailed},
+		{"retry", g.Report{Action: g.ActionRetry, Retryable: true}, toolsy.CodeValidationFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cause := g.WithCompletedObservations(correction, &tc.report)
+			scope := func(context.Context) (g.ExecutionScope, error) { return nil, fmt.Errorf("scope: %w", cause) }
+			typed, err := d.NewArgsBinder[sampleArgs](raw, raw, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dynamic, err := d.NewJSONArgsBinder(raw, raw, scope, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			checkCompletedScope(t, typed, correction, tc.code)
+			checkCompletedScope(t, dynamic, correction, tc.code)
+		})
+	}
+}
+
+func checkCompletedScope[T any](t *testing.T, binder toolsy.ArgsBinder[T], cause error, code toolsy.ErrorCode) {
+	t.Helper()
+	tool := newTool(t, binder, func(toolsy.ValidatedArgs[T]) (toolsy.ToolResult[string, string], error) {
+		t.Fatal("unexpected call")
+		return toolsy.NewToolResult[string, string](""), nil
+	}, nil)
+
+	err := tool.Execute(
+		t.Context(),
+		nil,
+		toolsy.ToolInput{ArgsJSON: []byte("{}")},
+		func(toolsy.Chunk) error { t.Fatal("unexpected output"); return nil },
+	)
+
+	mapped, ok := toolsy.AsToolError(err)
+	if !ok || mapped.Code != code || mapped.Retryable != (code == toolsy.CodeValidationFailed) ||
+		!errors.Is(err, cause) {
+		t.Errorf("expected %v, got %v", code, err)
+	}
+}

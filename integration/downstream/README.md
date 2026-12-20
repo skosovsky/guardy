@@ -34,6 +34,9 @@ For joined errors a deadline takes priority, followed by cancellation,
 unknown or system failure, then denial. Only a set of corrections permits
 retry. Each policy decision classifies its own branch, including its
 diagnostic cause. Context deadlines and cancellation apply across the tree.
+A completed denial or fault attached to a scope factory error through
+`WithCompletedObservations` overrides a nested correction. A successful
+observation cannot make an unknown error retryable.
 A recovered validator or default JSON codec panic is a fault even when
 its panic value requests a correction. Decode and post-bind corrections
 retain the original error for trusted inspection through `errors.Is` and `errors.As`.
