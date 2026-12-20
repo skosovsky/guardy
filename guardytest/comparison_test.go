@@ -348,3 +348,44 @@ func TestRejectedHarness(t *testing.T) {
 		}
 	}
 }
+
+func TestProtectedCodecFault(t *testing.T) {
+	t.Parallel()
+	build := func(class gt.ErrorClass, stop error) []gt.BoundaryCase {
+		want := gt.BoundaryExpectation{
+			Action:      g.ActionPass,
+			Disposition: g.DispositionSystemFault,
+			Code:        g.CodeValidatorFailed,
+			ErrorClass:  class,
+		}
+		return []gt.BoundaryCase{{Name: "codec", Want: want, New: func() gt.BoundaryRun {
+			var cause error = (*g.ValidatorPanicError)(nil)
+			if stop != nil {
+				cause = errors.Join(stop, cause)
+			}
+			p := g.MustCompileArgs(g.MustNewPipeline[string](), g.WithArgsCodec(
+				func(string, *string) error { return nil },
+				func(string) (string, error) { return "", cause },
+			))
+			return func(ctx context.Context) gt.BoundaryObservation {
+				result, err := p.Validate(ctx, nil, "{}")
+				return gt.BoundaryObservation{Decision: result.Decision, Err: err, CanonicalRaw: result.SanitizedRaw}
+			}
+		}}}
+	}
+	suites := [][]gt.BoundaryCase{
+		build(gt.Fault, nil),
+		build(gt.Deadline, context.DeadlineExceeded),
+		build(gt.Canceled, context.Canceled),
+	}
+	for i, left := range suites {
+		for j, right := range suites {
+			changes, err := gt.CompareBoundaryCases(t.Context(), left, right)
+
+			if err != nil || (i == j && len(changes) != 0) ||
+				(i != j && (len(changes) != 1 || !slices.Equal(changes[0].Changed, []string{"error_class"}))) {
+				t.Error("codec", i, j, changes)
+			}
+		}
+	}
+}

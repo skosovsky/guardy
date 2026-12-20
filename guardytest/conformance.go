@@ -191,14 +191,16 @@ func classify(o BoundaryObservation) ErrorClass {
 		return NoError
 	}
 	invalid, err := errtree.Protect(o.Err)
-	if invalid {
-		return "invalid"
-	}
 	pf, ok := errors.AsType[*guardy.PolicyFailure](err)
 	if !ok || pf == nil {
 		return "unclassified"
 	}
 	d := pf.Decision
+	// A canonical system fault may already wrap a protected callback cause.
+	// Inspect the safe tree for deadline and cancellation in that case.
+	if invalid && !d.IsSystemFault() {
+		return "invalid"
+	}
 	if d.Action != o.Decision.Action || d.Code != o.Decision.Code || d.Disposition != o.Decision.Disposition {
 		return "inconsistent"
 	}

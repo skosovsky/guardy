@@ -253,7 +253,9 @@ when both versions agree. Check both the error and the report in CI.
 Use NoError for nil. A failure requires a canonical PolicyFailure with matching
 action, disposition and code. Deadline and Canceled use errors.Is in that
 order, then Fault, Denied and Correction follow the disposition. Use ordinary
-finite error trees. A missing run, synchronous panic or unclassified error
+finite error trees. A typed nil error pointer cannot establish a policy
+failure. A canonical system fault may retain one in its protected causes,
+including alongside a deadline or cancellation. A missing run, synchronous panic or unclassified error
 cannot satisfy an expectation. Only public IDs and field categories appear
 in differences. Application logs remain the caller's responsibility.
 
