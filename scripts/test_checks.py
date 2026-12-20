@@ -97,6 +97,19 @@ class CheckTest(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(message, result.stdout)
 
+    def test_truncated_inventory(self):
+        self.write("nestedFAILED/go.mod", "module example.invalid/nested\n\ngo 1.27.1\n")
+        self.write("nestedFAILED/pkg.go", "package nested\n")
+        self.write("find", "#!/bin/sh\nprintf './go.mod\\n./nested'\nexit 1\n")
+        (self.root / "find").chmod(0o700)
+        path = str(self.root) + os.pathsep + os.environ["PATH"]
+
+        for target in ("modules", "test-live"):
+            with self.subTest(target=target):
+                result = self.make(target, PATH=path, RELEASE_EXPECTED_MODULES=". nestedFAILED")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("module discovery failed", result.stdout)
+
     def test_skip(self):
         self.write("main_test.go", 'package main\nimport "testing"\nfunc TestSkip(t *testing.T){t.Skip("offline fixture")}\n')
         result = self.make("test")

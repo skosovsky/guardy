@@ -1,6 +1,6 @@
 export GOWORK := off
 # GNU Make 3.81 discards the exit status of $(shell ...).
-manifests := $(shell find . -type d \( -name '.*' ! -name '.' -o -name vendor \) -prune -o -type f -name go.mod -print || echo FAILED)
+manifests := $(shell files=$$(find . -type d \( -name '.*' ! -name '.' -o -name vendor \) -prune -o -type f -name go.mod -print) && printf '%s\n' "$$files" || echo FAILED)
 ifneq ($(filter FAILED,$(manifests)),)
 $(error module discovery failed)
 endif
