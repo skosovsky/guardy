@@ -243,3 +243,28 @@ func TestE2EAuthorizedRestoreAndProvenanceRecipe(t *testing.T) {
 		})
 	}
 }
+
+func TestE2EYieldFailureDoesNotReplayEffect(t *testing.T) {
+	t.Parallel()
+	binder, err := d.NewArgsBinder[sampleArgs](g.MustNewPipeline[string](), g.MustNewPipeline[string](), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	effects, yields := 0, 0
+	failure := errors.New("destination unavailable")
+	tool := newTool(t, binder, func(toolsy.ValidatedArgs[sampleArgs]) (toolsy.ToolResult[string, string], error) {
+		effects++
+		return toolsy.NewToolResult[string, string]("ok"), nil
+	}, nil)
+
+	err = tool.Execute(
+		t.Context(),
+		nil,
+		toolsy.ToolInput{ArgsJSON: []byte(`{"value":"safe"}`)},
+		func(toolsy.Chunk) error { yields++; return failure },
+	)
+
+	if !errors.Is(err, failure) || effects != 1 || yields != 1 {
+		t.Fatalf("effects=%d yields=%d err=%v", effects, yields, err)
+	}
+}

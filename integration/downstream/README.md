@@ -29,15 +29,8 @@ Schema resources must be embedded; fetching remote references is unsupported.
 Compilation of the manifest schema is currently per invocation, with no shared
 mutable cache. Custom codecs must encode the bound value faithfully.
 
-Before, a raw return from a custom binder:
-
-```go
-args, err := pipeline.Validate(ctx, scope, string(req.Input.ArgsJSON))
-if err != nil { return toolsy.ValidatedArgs[Request]{}, err }
-```
-
-could turn execution faults into argument validation failures and discard their
-cause. Use the binder above, or `MapArgsError(err)` in custom pre-handler glue.
+Use the adapters above or `MapArgsError(err)` for custom pre-handler glue.
+Returning an unclassified error directly can lose its cause at the tool boundary.
 Deny maps to `POLICY_DENIED`, correction to retryable `VALIDATION_FAILED`, fault
 and cancellation to `INTERNAL`, deadline to `TIMEOUT`. Cancellation remains
 identifiable with `errors.Is`; original `PolicyFailure` remains available with
@@ -49,6 +42,38 @@ Guardy's original `Raw` is diagnostic input; manual glue must copy `SanitizedRaw
 Do not mutate args through a later `ArgValidator`/policy callback. On resume invoke
 again with current facts and exact args; the adapter issues no approval grants.
 The [executable example](example_test.go) builds a real tool and emits `"safe"`.
+
+### Resuming an approved update
+
+For each call, load fresh host facts, check the raw input, decode it and run
+post-bind hooks. Encode the resulting value, run the one read-only final
+guard and check `req.Manifest.Parameters` on those exact bytes. Any later
+change requires repeating that sequence. toolsy checks grants and executes
+the handler. The host decides access independently, including for nil and
+empty permission sets. prompty coordinates the batch.
+
+The [host example](example_test.go) uses `WithArgsCodec` for an update with
+`Recipients []string`. Ordinary `omitempty` would collapse two distinct actions.
+
+| Input | Intended effect | Canonical approval bytes |
+| --- | --- | --- |
+| `{"amount":10}` | Leave recipients unchanged | `{"amount":10}` |
+| `{"amount":10,"recipients":[]}` | Clear recipients | `{"amount":10,"recipients":[]}` |
+
+The host supplies an immutable operation ID and an approved snapshot from
+trusted state. Construct a fresh wrapper per invocation. Only the initial
+request uses nil approval. Stop a resume if the snapshot is unavailable.
+The wrapper compares the current operation ID, canonical argument bytes
+and serialized schema after the last transforming middleware. It never
+issues a grant. A mismatch stops before the execution profile. A matching
+request still needs an unexpired grant for the current subject and scope.
+
+Run `go test -race -tags=integration -run TestIntegrationApprovalAfterLastEdit .`
+for the actual registry and operation store. The test uses one isolated host
+per scenario and sequential attempts. Keep the snapshot and callback state
+invocation-local when dispatching concurrently. The example uses synthetic
+non-sensitive data for display. Keep diagnostics and raw secrets out of
+approval prompts and operation identifiers.
 
 ## Text streams
 

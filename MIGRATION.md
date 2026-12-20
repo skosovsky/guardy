@@ -82,8 +82,21 @@ additional final option from binder calls, including composed options.
 
 # Optional downstream composition
 
-Install `github.com/skosovsky/guardy/integration/downstream` separately. Existing
-core signatures are unchanged; consumers must update their wiring:
+Install `github.com/skosovsky/guardy/integration/downstream` separately.
+For v0.15.0 move toolsy v0.18.0 to v0.20.9 and prompty v0.15.0 to v0.17.3.
+The module now selects mimetype v1.4.16, validator/v10 v10.30.6 and
+google/jsonschema-go v0.4.4. Refresh the consumer graph and check the selected
+versions with `go list -m all`.
+
+For resumed operations install the [host wrapper](integration/downstream/example_test.go)
+at the final binder boundary. Reload permissions and fail closed if intent,
+identity or schema changed. A missing recipients field and an explicit empty
+array must retain distinct encodings when they mean keep and clear. Use
+`WithArgsCodec` as shown, or reject the ambiguous form before binding.
+Keep toolsy grant checks in place and let prompty manage the call batch.
+Never schedule a second action to repair a result or delivery failure.
+
+Update the integration as follows.
 
 - Replace raw guardy error returns in a custom argument binder with
   `downstream.NewArgsBinder` / `NewJSONArgsBinder`, or explicit `MapArgsError` in

@@ -2,15 +2,15 @@
   "sources": {
     "toolsy": {
       "repository": "https://github.com/skosovsky/toolsy.git",
-      "revision": "82e51316c272de6241cae429d70a33ecbfad5220"
+      "revision": "8fa73285c2bdef0b1171a54c297b114ef3228657"
     },
     "prompty": {
       "repository": "https://github.com/skosovsky/prompty.git",
-      "revision": "5607832ee869f63bc3c6768a02ed60a019cd691e"
+      "revision": "7183d5828fc06e926fc0614a115db1364cb5aa8b"
     }
   },
   "published": {
-    "github.com/skosovsky/toolsy": "v0.18.0",
-    "github.com/skosovsky/prompty": "v0.15.0"
+    "github.com/skosovsky/toolsy": "v0.20.9",
+    "github.com/skosovsky/prompty": "v0.17.3"
   }
 }

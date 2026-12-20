@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ import (
 
 //nolint:cyclop,gocognit,gocyclo // Outcome matrix asserts distinct real boundary failures and observable effects.
 func TestIntegrationRealToolOutcomeMatrix(t *testing.T) {
-	for _, mode := range []string{"pass", "redact", "deny", "correction", "fault", "report-fault", "cancel", "deadline"} {
+	for _, mode := range []string{"pass", "redact", "deny", "correction", "fault", "report-fault", "cancel", "deadline", "wrapped-deadline"} {
 		t.Run(mode, func(t *testing.T) {
 			// Arrange.
 			cause := errors.New(strings.Repeat("private-secret", 1000))
@@ -39,6 +40,9 @@ func TestIntegrationRealToolOutcomeMatrix(t *testing.T) {
 				case "cancel":
 					sentinel = context.Canceled
 					return raw, nil, sentinel
+				case "wrapped-deadline":
+					sentinel = context.DeadlineExceeded
+					return raw, nil, fmt.Errorf("private-secret: %w", sentinel)
 				case "deadline":
 					sentinel = context.DeadlineExceeded
 					return raw, nil, sentinel
@@ -102,10 +106,12 @@ func TestIntegrationRealToolOutcomeMatrix(t *testing.T) {
 				code = toolsy.CodeValidationFailed
 				retry = true
 			}
-			if mode == "deadline" {
+			if mode == "deadline" || mode == "wrapped-deadline" {
 				code = toolsy.CodeTimeout
 			}
-			if te.Code != code || te.Retryable != retry || strings.Contains(te.Error(), "private-secret") ||
+			if te.Code != code || te.Retryable != retry ||
+				strings.Contains(te.Error()+te.Reason+te.SafeMessage, "private-secret") ||
+				len(te.Error()) > 128 ||
 				len(te.Reason) > 128 ||
 				len(te.SafeMessage) > 128 {
 				t.Fatalf("wrong public mapping: %+v", te)
@@ -117,41 +123,6 @@ func TestIntegrationRealToolOutcomeMatrix(t *testing.T) {
 				t.Fatal("cause lost")
 			}
 		})
-	}
-}
-
-func TestIntegrationRawFaultWithoutMappingLosesCause(t *testing.T) {
-	// Arrange: retain the reproducer, beside the supported adapter tests above.
-	cause := errors.New("private cause")
-	calls := 0
-	pipeline := g.MustCompileArgs[sampleArgs](
-		g.MustNewPipeline(
-			g.WithSequential(
-				g.ValidatorFunc[string](
-					func(_ context.Context, s string) (string, *g.Report, error) { return s, nil, cause },
-				),
-			),
-		),
-	)
-	binder := func(ctx context.Context, req toolsy.ArgsBindRequest) (toolsy.ValidatedArgs[sampleArgs], error) {
-		_, err := pipeline.Validate(ctx, nil, string(req.Input.ArgsJSON))
-		return toolsy.ValidatedArgs[sampleArgs]{}, err
-	}
-	tool := newTool(t, binder, func(toolsy.ValidatedArgs[sampleArgs]) (toolsy.ToolResult[string, string], error) {
-		calls++
-		return toolsy.NewToolResult[string, string]("bad"), nil
-	}, nil)
-	// Act.
-	err := tool.Execute(
-		context.Background(),
-		nil,
-		toolsy.ToolInput{ArgsJSON: []byte(`{}`)},
-		func(toolsy.Chunk) error { return nil },
-	)
-	// Assert.
-	te, ok := toolsy.AsToolError(err)
-	if !ok || te.Code != toolsy.CodeValidationFailed || errors.Is(err, cause) || calls != 0 {
-		t.Fatalf("reproducer changed: %v calls=%d", err, calls)
 	}
 }
 
@@ -225,7 +196,8 @@ func TestIntegrationDynamicCanonicalAndManifestEnforcement(t *testing.T) {
 	tool := newTool(t, binder, func(a toolsy.ValidatedArgs[map[string]any]) (toolsy.ToolResult[string, string], error) {
 		calls++
 		var value map[string]any
-		if json.Unmarshal(a.Raw, &value) != nil || value["value"] != a.Value["value"] || a.Value["value"] != "safe" {
+		if json.Unmarshal(a.Raw, &value) != nil || value["value"] != a.Value["value"] || a.Value["value"] != "safe" ||
+			a.Metadata != nil {
 			t.Fatal("dynamic canonical mismatch")
 		}
 		return toolsy.NewToolResult[string, string]("safe"), nil

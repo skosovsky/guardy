@@ -775,6 +775,17 @@ another validation boundary. Custom codecs must faithfully encode their value.
 Approval and resume binding remain host responsibilities; invoke the binder again
 with refreshed facts and exact arguments after a pause.
 
+The host owns identity, operation ID, current rights and the frozen approval.
+toolsy owns its execution and grant checks. prompty coordinates batches.
+Run the approval comparison inside the binder after the final transforming
+middleware. Match the operation ID, current schema and canonical bytes to
+the approved snapshot before the execution profile can request access.
+A match still requires a live grant. On divergence, stop the invocation.
+Do not initiate a second approval or retry an effect. Nil or empty access
+lists do not establish permission. Evaluate access explicitly in the host.
+The update example distinguishes absent recipients from an empty list with
+a codec. The raw schema rejects explicit null before decoding.
+
 The tool's `ValidatedArgs.Raw` receives `SanitizedRaw`, never guardy's diagnostic
 original `Raw`. No reports or original payload are copied into metadata.
 
