@@ -154,7 +154,7 @@ capacity, including unused space; it does not measure total process allocation o
 transient validator/output values.
 Sequence counts attempted approved units. Released bytes count confirmed transport bytes.
 If a writer returns a negative count or more than the supplied length, the attempt
-still counts. No bytes from that call can be confirmed. Preserve any simultaneous
+still counts. No bytes from that call can be confirmed, even if the sink received data. Preserve any simultaneous
 writer error for errors.Is and errors.As. A policy failure returned by the
 writer remains a transport cause and cannot change the approval decision
 into a denial. This applies to fallback too.
@@ -907,7 +907,8 @@ unknown/unsupported content, protocol failure, producer error and cancellation
 abort without flushing. Observers/finalizers validate isolated snapshots and
 cannot sanitize delivery. The sink sees only processor writes. Progressive
 profiles are explicit and cannot revoke already delivered prefixes. Sink failures
-preserve actual `ReleasedBytes` and causes, never replay. Reusing a consumed
+preserve confirmed `ReleasedBytes` and causes. An invalid count contributes
+zero even if the sink received bytes. Never replay. Reusing a consumed
 producer fails before new delivery. Resume requires a new handle and new checks.
 
 Host recipes deliver only destination projections, never serialized result/control

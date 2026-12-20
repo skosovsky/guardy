@@ -355,6 +355,10 @@ by these changes.
 
 ## Text line editors in v0.15.0
 
+On transport failure, treat ReleasedBytes as a sum of confirmed counts.
+An invalid count adds zero even when the writer sent bytes. Do not replay
+the write or switch to fallback after a transport failure.
+
 For `ReleaseValidatedUnits` with `JSONValues=false`, replace a blind
 `strings.TrimSpace(line)` with an edit that preserves the delimiter.
 For example, `strings.ReplaceAll(line, "secret", "[hidden]")` leaves LF and

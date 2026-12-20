@@ -100,8 +100,9 @@ var (
 	ErrStreamUnitLimit = errors.New("guardy: stream unit exceeds limit")
 )
 
-// StreamOutcome is a snapshot. ReleasedBytes measures actual transport writes;
-// Sequence numbers approved attempts, not a claim that failed writes were complete.
+// StreamOutcome is a snapshot. ReleasedBytes sums confirmed writer counts.
+// An out-of-range count adds zero even when bytes reached the sink.
+// Sequence counts approved attempts. Neither counter authorizes replay.
 // PeakPendingBytes counts the maximum retained ring allocation, including unused capacity.
 type StreamOutcome struct {
 	Identity         string

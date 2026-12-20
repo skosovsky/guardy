@@ -228,8 +228,10 @@ reserved pending capacity, not all process/validator allocations. Incremental fr
 avoids repeated prefix scans/tail shifts, excluding caller callbacks, JSON syntax
 checks and transport work. Partition guarantees apply to admissible inputs. Each
 Write's input-budget admission is atomic; rejected partitions can have different
-already delivered prefixes. Released bytes are actual transport bytes; short writes
-terminate without replay, and earlier prefixes cannot be undone.
+already delivered prefixes. ReleasedBytes sums confirmed writer counts.
+A negative count or one exceeding the write length adds zero, even if the
+sink received bytes. Short writes and invalid counts terminate without
+replay. Never infer that retrying is safe from a zero counter.
 
 Callbacks run under the processor mutex and must return without reentry. Abort,
 Outcome and subsequent calls can wait for them; context cannot interrupt mutex
