@@ -6,7 +6,8 @@ replace an earlier check. Repetition now fails compilation with
 `ConfigurationError` on field `final`, code `duplicate`, even if either
 value is nil. One nil gives `required`. The Must variants panic on both.
 Core still supports omitting the option. A change to canonical bytes during
-the final check is a system fault. `ShapeProvider` and `JSONArgsMetadata`
+the final check is a system fault. Move edits to the raw guard. Each final
+rule must preserve the input, even if a later rule would restore it. `ShapeProvider` and `JSONArgsMetadata`
 only describe the shape.
 
 ```go

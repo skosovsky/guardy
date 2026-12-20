@@ -65,6 +65,7 @@ type JSONArgsOption func(*JSONArgsPipeline)
 // WithJSONArgsFinalGuard requires final schema/policy checks on canonical bytes.
 // Install at most once, including through composed options. Combine multiple
 // read-only checks in one [WithSequential] pipeline. A single nil is invalid.
+// Changing canonical bytes during validation is a system fault at runtime.
 func WithJSONArgsFinalGuard(final *Pipeline[string]) JSONArgsOption {
 	return func(p *JSONArgsPipeline) {
 		p.finalCount++
@@ -225,7 +226,7 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 		}
 	}
 	if p.final != nil {
-		checked, finalErr := p.final.Run(ctx, scope, args.SanitizedRaw)
+		checked, finalErr := runFinalGuard(ctx, scope, p.final, args.SanitizedRaw)
 		args.Reports = append(args.Reports, checked.Reports...)
 		rep := refreshGuardedJSONArgsDecision(&args)
 		if finalErr != nil {

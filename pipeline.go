@@ -407,9 +407,25 @@ func (p *Pipeline[T]) validatorFaultResult(output T, reports []Report, cause err
 
 // Run executes the pipeline. Block and Retry short-circuit immediately.
 // scope supplies policy keys; fail-closed when compiled required keys are missing.
-//
-//nolint:funlen,gocognit,gocyclo,cyclop // single orchestration function; splitting would obscure phase flow
 func (p *Pipeline[T]) Run(ctx context.Context, scope ExecutionScope, input T) (RunResult[T], error) {
+	return p.run(ctx, scope, input, nil)
+}
+
+func runFinalGuard(
+	ctx context.Context,
+	scope ExecutionScope,
+	p *Pipeline[string],
+	canonical string,
+) (RunResult[string], error) {
+	return p.run(ctx, scope, canonical, func(out string) bool { return out == canonical })
+}
+
+var errFinalMutation = errors.New("guardy: final guard mutated canonical bytes")
+
+//nolint:funlen,gocognit,gocyclo,cyclop // single orchestration function; splitting would obscure phase flow
+func (p *Pipeline[T]) run(
+	ctx context.Context, scope ExecutionScope, input T, unchanged func(T) bool,
+) (RunResult[T], error) {
 	if err := checkScopeRequirements(scope, p.requiredScope); err != nil {
 		return p.validatorFaultResult(input, nil, err)
 	}
@@ -431,6 +447,9 @@ func (p *Pipeline[T]) Run(ctx context.Context, scope ExecutionScope, input T) (R
 			return p.validatorFaultResult(current, reports, err)
 		}
 		out, rep, err := validateSafely(fastCtx, v, current)
+		if err == nil && unchanged != nil && !unchanged(out) {
+			err = errFinalMutation
+		}
 		if ctxErr := fastCtx.Err(); ctxErr != nil {
 			err = errors.Join(err, ctxErr)
 		}
@@ -473,6 +492,9 @@ func (p *Pipeline[T]) Run(ctx context.Context, scope ExecutionScope, input T) (R
 			out, rep, err = validatePolicySafely(policyCtx, policy, current, scope)
 		} else {
 			out, rep, err = validateSafely(policyCtx, policyToRun[i], current)
+		}
+		if err == nil && unchanged != nil && !unchanged(out) {
+			err = errFinalMutation
 		}
 		if ctxErr := policyCtx.Err(); ctxErr != nil {
 			err = errors.Join(err, ctxErr)
@@ -518,7 +540,9 @@ func (p *Pipeline[T]) Run(ctx context.Context, scope ExecutionScope, input T) (R
 		v := slowToRun[i]
 		g.Go(func() error {
 			out, rep, validateErr := validateSafely(gctx, v, current)
-			_ = out // parallel phase is read-only, we ignore mutations
+			if validateErr == nil && unchanged != nil && !unchanged(out) {
+				validateErr = errFinalMutation
+			}
 			if ctxErr := gctx.Err(); ctxErr != nil {
 				validateErr = errors.Join(validateErr, ctxErr)
 			}

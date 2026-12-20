@@ -57,7 +57,7 @@ func WithArgsConfigurationID[T any](identity string) ArgsOption[T] {
 
 // WithArgsFinalGuard checks canonical bytes after decode and all post-bind hooks.
 // Providing this option requires a non-nil pipeline; omitting it permits no final checks.
-// This pipeline must be read-only: changing final bytes is a configuration fault.
+// Changing canonical bytes during validation is a system fault at runtime.
 // Install at most once, including through composed options. Combine multiple
 // read-only checks in one [WithSequential] pipeline. A single nil is invalid.
 func WithArgsFinalGuard[T any](final *Pipeline[string]) ArgsOption[T] {
@@ -205,7 +205,7 @@ func (p *ArgsPipeline[T]) Validate(ctx context.Context, scope ExecutionScope, ra
 	}
 	payload.SanitizedRaw = canonical
 	if p.final != nil {
-		checked, checkErr := p.final.Run(ctx, scope, canonical)
+		checked, checkErr := runFinalGuard(ctx, scope, p.final, canonical)
 		payload.Reports = append(payload.Reports, checked.Reports...)
 		rep := refreshGuardedArgsDecision(&payload)
 		if checkErr != nil {

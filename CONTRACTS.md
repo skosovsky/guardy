@@ -276,7 +276,11 @@ ErrConfiguration) before validation, binding, scope lookup or dispatch.
 MustCompileArgs and MustCompileJSONArgs panic on these errors.
 The downstream binders require exactly one positional final pipeline.
 Compose all checks with WithSequential. Changing canonical bytes in the
-final pipeline is a system fault and prevents execution.
+final pipeline is a system fault and prevents execution. Each successful
+validator call (including its middleware) must return the canonical input
+unchanged, even on a deny or retry. Check sequential and scope-aware results
+before the next rule can consume or restore an edit. Parallel results must
+also match. Raw guards can still transform input before binding.
 JSONArgsValidator provides executable object checking; JSONArgsMetadata and
 ShapeProvider provide metadata only. A nil built-in validator function is rejected
 at compile time; custom checker internals and rule adequacy remain caller-owned.

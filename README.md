@@ -154,7 +154,7 @@ for actual argument/handler/context/persistence/export/delivery fixtures.
   input. Final guards check canonical output after mutation; `ShapeProvider` and
   `JSONArgsMetadata` describe shapes only. In core, omit the final option or
   install it once. Combine checks in one read-only
-  `guardy.WithSequential(schemaRule, policyRule)` pipeline. Pass that pipeline
+  `guardy.WithSequential(schemaRule, policyRule)` pipeline. Each rule must return unchanged bytes. Pass that pipeline
   positionally to `downstream.NewArgsBinder` or `NewJSONArgsBinder` without
   another final option. See [examples/agent_tool_args](examples/agent_tool_args/main.go).
 - Optional `build.CompileStringGuard` compiles a `GuardSpec`. JSON-schema injection
