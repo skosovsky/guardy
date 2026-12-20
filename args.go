@@ -306,11 +306,11 @@ func bindRejection[T any](payload GuardedArgs[T], rep *Report, cause error) (Gua
 		rep.PayloadKind = AggregatePayloadKind([]Report{*completed, *rep})
 	}
 	payload.Reports = append(payload.Reports, *rep)
-	outer := errorFromDecision(refreshGuardedArgsDecision(&payload))
-	if decision.Disposition != DispositionNone || errors.Is(cause, ErrBlocked) {
-		return payload, &PolicyFailure{Decision: payload.Decision, Cause: errors.Join(outer, cause)}
+	report := refreshGuardedArgsDecision(&payload)
+	if payload.Decision.IsRetryable() {
+		return payload, retryErrorWithCause(report, cause)
 	}
-	return payload, outer
+	return payload, &PolicyFailure{Decision: payload.Decision, Cause: errors.Join(errorFromDecision(report), cause)}
 }
 
 // The standard library can inspect a user-defined JSON error before returning

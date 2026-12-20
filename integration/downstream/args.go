@@ -46,6 +46,13 @@ func MapArgsError(err error) *toolsy.ToolError {
 // Each policy boundary owns its diagnostic cause. Independent joined
 // branches must all permit correction before a retry can be offered.
 func argsDisposition(err error) guardy.FailureDisposition {
+	// A panic value is diagnostic even if it carries its own policy decision.
+	if _, recovered := any(err).(*guardy.ValidatorPanicError); recovered {
+		return guardy.DispositionSystemFault
+	}
+	if marker, ok := any(err).(interface{ Is(error) bool }); ok && marker.Is(guardy.ErrValidatorFailed) {
+		return guardy.DispositionSystemFault
+	}
 	failure, found := any(err).(*guardy.PolicyFailure)
 	if !found {
 		if matcher, ok := any(err).(interface{ As(any) bool }); ok {

@@ -199,16 +199,16 @@ func (p *JSONArgsPipeline) Validate(ctx context.Context, scope ExecutionScope, r
 
 	document, decodeErr := jsondoc.Decode(result.Output)
 	object, _ := document.(map[string]any)
-	if unmarshalErr := decodeErr; unmarshalErr != nil || object == nil {
+	if decodeErr != nil || object == nil {
 		rep := FinishReport(&Report{
 			Action:   ActionRetry,
 			Code:     CodeJSONInvalid,
 			Reason:   "invalid JSON object for dynamic args",
-			Feedback: jsonObjectFeedback(unmarshalErr),
+			Feedback: jsonObjectFeedback(decodeErr),
 		}, ControlSpec{Action: ActionRetry})
 		args.Reports = append(args.Reports, *rep)
 		decisionReport := refreshGuardedJSONArgsDecision(&args)
-		return args, retryErrorFromReport(decisionReport)
+		return args, retryErrorWithCause(decisionReport, decodeErr)
 	}
 	canonical, encodeErr := json.Marshal(object)
 	if encodeErr != nil {

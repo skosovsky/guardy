@@ -296,7 +296,9 @@ check classifications and the decision exposed by PolicyFailure. Use only
 safe public projections for errors. The decision on the returned error
 carries the same aggregate payload kind as the boundary, including attested
 completed observations from a failing callback. This includes recoverable
-decoder and post-bind failures. A scope factory failure
+decoder and post-bind failures. For corrections, errors.Is matches
+ErrRetryRequested and errors.As can recover the original decoder or hook
+error from either the returned error or its PolicyFailure. A scope factory failure
 concurrent with cancellation retains both causes.
 
 CompileArgs and CompileJSONArgs each accept zero or one final guard.

@@ -130,6 +130,33 @@ func TestIntegrationTypedNilScopeFailure(t *testing.T) {
 
 func verifyNilFailure[T any](t *testing.T, binder toolsy.ArgsBinder[T], failure, original error, deadline bool) {
 	t.Helper()
+	mapped := verifyScopeFailure(t, binder, failure, original, deadline)
+
+	_, joined := original.(interface{ Unwrap() []error })
+	cancelled := joined && !deadline
+	// errors.As matches the outer policy first when both nodes have that type.
+	if policy, ok := any(original).(*g.PolicyFailure); ok && policy != nil {
+		if _, sameType := any(failure).(*g.PolicyFailure); sameType {
+			if got, found := errors.AsType[*g.PolicyFailure](mapped.Err); !found || got != policy {
+				t.Fatal("lost enclosing policy")
+			}
+			return
+		}
+	}
+	target := reflect.New(reflect.TypeOf(failure))
+	if !errors.As(mapped.Err, target.Interface()) || !target.Elem().IsNil() ||
+		errors.Is(mapped, context.Canceled) != cancelled {
+		t.Fatal("incorrect cause")
+	}
+}
+
+func verifyScopeFailure[T any](
+	t *testing.T,
+	binder toolsy.ArgsBinder[T],
+	failure, original error,
+	deadline bool,
+) *toolsy.ToolError {
+	t.Helper()
 	code := toolsy.CodeInternal
 	if deadline {
 		code = toolsy.CodeTimeout
@@ -166,22 +193,7 @@ func verifyNilFailure[T any](t *testing.T, binder toolsy.ArgsBinder[T], failure,
 		t.Fatalf("got %v", err)
 	}
 
-	_, joined := original.(interface{ Unwrap() []error })
-	cancelled := joined && !deadline
-	// errors.As matches the outer policy first when both nodes have that type.
-	if policy, ok := any(original).(*g.PolicyFailure); ok && policy != nil {
-		if _, sameType := any(failure).(*g.PolicyFailure); sameType {
-			if got, found := errors.AsType[*g.PolicyFailure](mapped.Err); !found || got != policy {
-				t.Fatal("lost enclosing policy")
-			}
-			return
-		}
-	}
-	target := reflect.New(reflect.TypeOf(failure))
-	if !errors.As(mapped.Err, target.Interface()) || !target.Elem().IsNil() ||
-		errors.Is(err, context.Canceled) != cancelled {
-		t.Fatal("incorrect cause")
-	}
+	return mapped
 }
 
 func TestIntegrationJoinedScopeDecisions(t *testing.T) {

@@ -129,8 +129,11 @@ func (e *RetryError) Error() string {
 	return ErrRetryRequested.Error()
 }
 
-// Unwrap returns ErrRetryRequested so [errors.Is] matches *RetryError when the second argument is ErrRetryRequested.
+// Unwrap preserves ErrRetryRequested and any original binding error.
 func (e *RetryError) Unwrap() error {
+	if e != nil && e.Failure.Cause != nil {
+		return e.Failure.Cause
+	}
 	return ErrRetryRequested
 }
 
@@ -311,11 +314,19 @@ func validatorFaultErrorFromReport(ctx context.Context, report *Report, cause er
 }
 
 func retryErrorFromReport(rep *Report) error {
+	return retryErrorWithCause(rep, nil)
+}
+
+func retryErrorWithCause(rep *Report, cause error) error {
+	diagnostic := ErrRetryRequested
+	if cause != nil {
+		diagnostic = errors.Join(ErrRetryRequested, cause)
+	}
 	normalized := normalizeReport(rep)
 	cloned := &normalized
 	return &RetryError{
 		Feedback: cloned.OrchestratorMessage(),
-		Failure:  *policyFailureFromReport(cloned, ErrRetryRequested),
+		Failure:  *policyFailureFromReport(cloned, diagnostic),
 		report:   *cloned,
 	}
 }
