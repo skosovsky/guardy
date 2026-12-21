@@ -50,7 +50,21 @@ func TestIntegrationCorrectionCauses(t *testing.T) {
 		}
 	}
 	mismatch := executeCorrection(t, typed, `{"value":123}`)
-	syntax := executeCorrection(t, dynamic, `{"value":?}`)
+	input := toolsy.ToolInput{ArgsJSON: []byte(`{"value":?}`)}
+	_, syntax := dynamic(t.Context(), toolsy.ArgsBindRequest{Input: input})
+	tool := newTool(t, dynamic, func(toolsy.ValidatedArgs[map[string]any]) (toolsy.ToolResult[string, string], error) {
+		t.Fatal("malformed arguments reached handler")
+		return toolsy.NewToolResult[string, string](""), nil
+	}, nil)
+	err = tool.Execute(t.Context(), nil, input, func(toolsy.Chunk) error {
+		t.Fatal("unexpected output")
+		return nil
+	})
+	mapped, ok := toolsy.AsToolError(err)
+	_, found := errors.AsType[*g.PolicyFailure](err)
+	if !ok || mapped.Code != toolsy.CodeSchemaInvalid || mapped.Retryable || found {
+		t.Fatal("expected terminal Toolsy syntax rejection before binding")
+	}
 	if _, ok := errors.AsType[*json.UnmarshalTypeError](mismatch); !ok {
 		t.Fatal("lost type error")
 	}

@@ -117,8 +117,8 @@ func verifyGraph(graph string, expected map[string]string, sums map[string]archi
 
 func validatePeers(p peerSelection) error {
 	pins := map[string][2]string{
-		"toolsy":  {"8fa73285c2bdef0b1171a54c297b114ef3228657", "v0.20.9"},
-		"prompty": {"7183d5828fc06e926fc0614a115db1364cb5aa8b", "v0.17.3"},
+		"toolsy":  {"8e3e64099e4b226db41ed510d2fb4d778d322206", "v0.22.1"},
+		"prompty": {"e7fdc51cfa7a9773ff3c9ab4e5a9eb57fcf10057", "v0.18.0"},
 	}
 	if len(p.Sources) != len(pins) || len(p.Published) != len(pins) {
 		return errors.New("wrong peer set")

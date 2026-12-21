@@ -3,10 +3,10 @@ module github.com/skosovsky/guardy/integration/downstream
 go 1.27.5
 
 require (
-	github.com/skosovsky/guardy v0.13.0
-	github.com/skosovsky/guardy/ext/jsonschema v0.13.0
-	github.com/skosovsky/prompty v0.17.3
-	github.com/skosovsky/toolsy v0.20.9
+	github.com/skosovsky/guardy v0.15.0
+	github.com/skosovsky/guardy/ext/jsonschema v0.15.0
+	github.com/skosovsky/prompty v0.18.0
+	github.com/skosovsky/toolsy v0.22.1
 )
 
 require (

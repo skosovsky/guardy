@@ -3,9 +3,9 @@ module github.com/skosovsky/guardy/integration
 go 1.27.5
 
 require (
-	github.com/skosovsky/guardy v0.11.1
-	github.com/skosovsky/guardy/ext/jsonredact v0.11.1
-	github.com/skosovsky/guardy/ext/jsonschema v0.11.1
+	github.com/skosovsky/guardy v0.15.0
+	github.com/skosovsky/guardy/ext/jsonredact v0.15.0
+	github.com/skosovsky/guardy/ext/jsonschema v0.15.0
 )
 
 require (

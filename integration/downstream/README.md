@@ -184,7 +184,7 @@ replacements. A separate candidate artifact
 fixture runs the same semantic suites against unpublished guardy module ZIPs.
 Neither check publishes production tags or invokes live providers.
 
-### Guardy v0.15.0 compatibility fixtures
+### Guardy v0.16.0 compatibility fixtures
 
 The release field of `conformance.json` selects the planned module version
 and must agree with the release NOTICE. The ZIP consumer requires **all**
@@ -194,7 +194,7 @@ With a direct v0.14.3 requirement, a transitive v0.0.999 cannot select the
 new core. The negative MVS control reproduces that choice locally.
 
 * The historical adapter uses Guardy v0.14.3, prompty v0.15.0 and toolsy
-  v0.18.0. The current adapter uses prompty v0.17.3 and toolsy v0.20.9.
+  v0.18.0. The current adapter uses prompty v0.18.0 and toolsy v0.22.1.
   Separate copied checkouts use the exact revisions in the manifest.
 * A copied toolsy host example with toolsy v0.20.9, prompty v0.15.0 and
   flowy v0.13.0 checks continue, denial, correction and system fault on both
@@ -209,9 +209,7 @@ new core. The negative MVS control reproduces that choice locally.
 The controls use local fixtures, real Go library calls and simulated
 providers. They do not establish interoperability with deployed services.
 
-The malformed-JSON fixture in `TestIntegrationCorrectionCauses` depends on
-toolsy invoking the supplied binder. In a separate consumer with toolsy
-v0.21.0 and either prompty v0.17.3 or v0.18.0, toolsy's `bindTypedArgs`
-rejects syntax before that callback. The fixture sees `SCHEMA_INVALID`,
-no retry and no Guardy failure. With toolsy v0.20.9 both prompty versions
-pass that case. Only the pinned combination defines the adapter contract.
+Toolsy v0.22.1 rejects malformed JSON before invoking the supplied binder.
+Expect a non-retryable `SCHEMA_INVALID` without a Guardy policy failure.
+Direct binder calls still preserve the syntax error. See
+`TestIntegrationCorrectionCauses` for both paths.

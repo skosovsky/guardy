@@ -3,8 +3,8 @@ module github.com/skosovsky/guardy/examples/otel_integration
 go 1.27.5
 
 require (
-	github.com/skosovsky/guardy v0.11.1
-	github.com/skosovsky/guardy/ext/guardyotel v0.11.1
+	github.com/skosovsky/guardy v0.15.0
+	github.com/skosovsky/guardy/ext/guardyotel v0.15.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 )

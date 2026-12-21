@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/invopop/jsonschema v0.14.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/skosovsky/guardy v0.11.1
+	github.com/skosovsky/guardy v0.15.0
 )
 
 require (

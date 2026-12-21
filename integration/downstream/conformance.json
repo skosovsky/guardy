@@ -1,17 +1,17 @@
 {
-  "release": "v0.15.0",
+  "release": "v0.16.0",
   "sources": {
     "toolsy": {
       "repository": "https://github.com/skosovsky/toolsy.git",
-      "revision": "8fa73285c2bdef0b1171a54c297b114ef3228657"
+      "revision": "8e3e64099e4b226db41ed510d2fb4d778d322206"
     },
     "prompty": {
       "repository": "https://github.com/skosovsky/prompty.git",
-      "revision": "7183d5828fc06e926fc0614a115db1364cb5aa8b"
+      "revision": "e7fdc51cfa7a9773ff3c9ab4e5a9eb57fcf10057"
     }
   },
   "published": {
-    "github.com/skosovsky/toolsy": "v0.20.9",
-    "github.com/skosovsky/prompty": "v0.17.3"
+    "github.com/skosovsky/toolsy": "v0.22.1",
+    "github.com/skosovsky/prompty": "v0.18.0"
   }
 }
