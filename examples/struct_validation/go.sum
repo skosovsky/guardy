@@ -12,6 +12,10 @@ github.com/pb33f/ordered-map/v2 v2.3.2 h1:wDyaZ2Pv9QLh64X4utCeD5Zoi9nIv2aW3lwv17
 github.com/pb33f/ordered-map/v2 v2.3.2/go.mod h1:1OhFrXu3OYw3kM+FXF+Ug3ugmmZ9LE8z0JfQMLvtV0w=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
+github.com/skosovsky/guardy v0.16.1 h1:qq3L9bSQfLOkCcKxABbRU+vnAcDeHc8RleAsUMfLKeA=
+github.com/skosovsky/guardy v0.16.1/go.mod h1:5UN1WBZuqWTulYgpinBiSzyV2P22smHNcd7nyNx+NiA=
+github.com/skosovsky/guardy/ext/jsonschema v0.16.1 h1:0s2vRlvpaUuPtVSDYmU6RDRGkYen38EH68cpXiucMJ8=
+github.com/skosovsky/guardy/ext/jsonschema v0.16.1/go.mod h1:Aa4J/jeaWczJlExrTSkJn3rKh3PRgyn1f+zUxW0lxhQ=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=

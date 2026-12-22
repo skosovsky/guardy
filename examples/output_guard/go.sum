@@ -1,2 +1,4 @@
+github.com/skosovsky/guardy v0.16.1 h1:qq3L9bSQfLOkCcKxABbRU+vnAcDeHc8RleAsUMfLKeA=
+github.com/skosovsky/guardy v0.16.1/go.mod h1:5UN1WBZuqWTulYgpinBiSzyV2P22smHNcd7nyNx+NiA=
 golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=
 golang.org/x/sync v0.25.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0=
