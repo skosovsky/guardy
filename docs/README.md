@@ -5,7 +5,7 @@
 | Вопрос | Документ |
 |---|---|
 | Что гарантирует API | [CONTRACTS.md](../CONTRACTS.md) |
-| Как обновить потребителя | [Миграция](../MIGRATION.md), [v0.15.0](releases/v0.15.0/NOTICE.md), [v0.16.0](releases/v0.16.0/NOTICE.md) |
+| Как обновить потребителя | [Миграция](../MIGRATION.md), [v0.15.0](releases/v0.15.0/NOTICE.md), [v0.16.0](releases/v0.16.0/NOTICE.md), [v0.16.1](releases/v0.16.1/NOTICE.md) |
 | Как передавать аргументы и ответы | [Адаптер](../integration/downstream/README.md) |
 | Как проверять поток | [Измерения](../STREAM_MEASUREMENTS.md) — результаты конкретного прогона, не SLA |
 | Почему проверки разделены | [ADR 0001](decisions/0001-checks.md) |
