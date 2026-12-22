@@ -50,3 +50,10 @@ Thumbs.db
 # Python release tooling
 __pycache__/
 *.pyc
+
+# Local tools and environment overrides
+.env.*
+!.env.example
+.cache/
+.tools/
+.pytest_cache/
