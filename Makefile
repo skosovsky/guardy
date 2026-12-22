@@ -62,3 +62,33 @@ release-finish:
 
 release-abandon:
 	@./scripts/release.sh abandon
+
+# Keep setup tools outside the checkout, including release candidates.
+guardy_cache := $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/guardy/1.27.5
+ifneq ($(wildcard scripts/setup.sh),)
+export PATH := $(guardy_cache)/bin:$(guardy_cache)/go/bin:$(PATH)
+endif
+
+.PHONY: setup build vet fmt run check
+setup:
+	@bash scripts/setup.sh
+
+build vet:
+	@set -e; for module in $(MODULES); do \
+		printf '\n[$@] %s\n' "$$module"; \
+		(cd "$$module" && go $@ $(if $(filter build,$@),-o /dev/null) ./...); \
+	done
+
+fmt:
+	@golangci-lint fmt
+
+run:
+	@cd examples/declarative_guard && go run .
+
+# The default feedback loop needs only the cache populated by setup.
+check: export GOPROXY := off
+check: export GONOPROXY := none
+check:
+	@set -e; for target in build vet lint test; do \
+		$(MAKE) --no-print-directory "$$target"; \
+	done
