@@ -2,12 +2,16 @@
 
 Make uses Python 3.9+ to inventory Go tests, invoke tools and check their
 results. Discovery covers every go.mod except hidden and vendor trees.
-Make and CI set GOWORK=off and GOTOOLCHAIN=local. Use Go 1.27.5 or later. Install govulncheck v1.11.0 with the project Go
-toolchain before running unit tests. The offline scanner fixture uses a
+Make and CI set GOWORK=off and GOTOOLCHAIN=local. Use Go 1.27.5. Run `make setup` to install pinned tools and cache module dependencies.
+On a minimal Debian or Ubuntu image start with `bash scripts/setup.sh` as root or with noninteractive sudo.
+The script verifies the Go archive digest on Linux amd64 and arm64. It uses a C toolchain for race tests. The offline scanner fixture uses a
 synthetic vulnerability database.
 
 | Command | Scope |
 |---|---|
+| `make check` | Build, vet, lint (including formatting) and ordinary race tests with GOPROXY=off. |
+| `make fmt` | Apply the configured formatters. |
+| `make run` | Run the declarative guard example locally. |
 | `make modules` | List all discovered development modules. |
 | `make matrix` | Run modules, lint, test, test-integration, test-e2e, test-live, vuln, cover, fuzz and bench in order. |
 | `make vuln` | Check govulncheck v1.11.0, public database timestamp and findings in every module. |
@@ -67,7 +71,7 @@ Docker can be used to reproduce Linux checks from macOS.
 
 CI uses actions/checkout v7.0.1 and actions/setup-go v7.1.0. It pins Go
 1.27.5 and golangci-lint 2.16.0, downloads dependencies and caches sums
-for every discovered module, then runs lint/unit/integration/e2e sequentially on
+for every discovered module, then runs `make check`, `make test-integration` and `make test-e2e` on
 Linux and macOS. Make resolves tools from PATH and verifies the scanner version.
 All modules, including examples and tooling, participate in release discovery.
 

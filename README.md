@@ -1,5 +1,7 @@
 # Guardy
 
+[Development guide](docs/README.md) · [v0.16.0 migration](docs/releases/v0.16.0/NOTICE.md)
+
 [Guardy v0.14.3 → v0.15.0 migration notice](docs/releases/v0.15.0/NOTICE.md)
 
 [Go reference](https://pkg.go.dev/github.com/skosovsky/guardy)
@@ -491,7 +493,7 @@ task success, latency and faults separately. There is no live-provider safety cl
 ## Development, measurements and release
 
 Use golangci-lint 2.16.0 and govulncheck v1.11.0. CI pins Go 1.27.5.
-Make discovers every module and sets `GOWORK=off` and `GOTOOLCHAIN=local`. Run `make lint`, `make test`, `make test-integration` and
+Make discovers every module and sets `GOWORK=off` and `GOTOOLCHAIN=local`. Run `make setup`, `make check`, `make test-integration` and
 `make test-e2e` sequentially. Unit tests include release protocol fixtures; tagged
 profiles cover actual boundary composition and isolated artifact consumers.
 See [verification](docs/verification.md) for prerequisites and test selection.
