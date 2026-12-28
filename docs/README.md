@@ -98,4 +98,4 @@ created: 2026-12-22
 | [0044](tasks/0044-v015-claims-citations.md) | Проверить каждое обязательное значение и точность цитаты | done |
 | [0045](tasks/0045-v015-consumer-matrix.md) | Проверить совместимость одного собранного графа у потребителя | done |
 | [0046](tasks/0046-v015-notice-and-acceptance.md) | Проверить полный переход v0.14.3 → v0.15.0 и подготовить NOTICE | done |
-| [0047](tasks/0047-cloud-readiness.md) | Проверить совместимость защитных проверок с prompty и toolsy | in-progress |
+| [0047](tasks/0047-cloud-readiness.md) | Проверить совместимость защитных проверок с prompty и toolsy | done |
