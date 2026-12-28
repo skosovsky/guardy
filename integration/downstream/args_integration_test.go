@@ -544,3 +544,24 @@ func TestIntegrationBinderRejectsAdditionalFinal(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationMalformedArgumentsStopDispatch(t *testing.T) {
+	// Arrange.
+	binder, err := d.NewArgsBinder[sampleArgs](g.MustNewPipeline[string](), g.MustNewPipeline[string](), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, chunks := 0, 0
+	tool := newTool(t, binder, func(toolsy.ValidatedArgs[sampleArgs]) (toolsy.ToolResult[string, string], error) {
+		calls++
+		return toolsy.NewToolResult[string, string]("unexpected"), nil
+	}, nil)
+	input := toolsy.ToolInput{ArgsJSON: []byte(`{"value":"private-secret"`)}
+	// Act.
+	err = tool.Execute(t.Context(), nil, input, func(toolsy.Chunk) error { chunks++; return nil })
+	// Assert.
+	te, ok := toolsy.AsToolError(err)
+	if !ok || calls != 0 || chunks != 0 || strings.Contains(te.Error()+te.Reason+te.SafeMessage, "private-secret") {
+		t.Fatalf("malformed arguments: classified=%t calls=%d chunks=%d", ok, calls, chunks)
+	}
+}

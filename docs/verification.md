@@ -69,9 +69,9 @@ peer Git revisions and Go dependencies. Missing prerequisites fail, never skip.
 The tests require no database server or Docker daemon.
 Docker can be used to reproduce Linux checks from macOS.
 
-CI uses actions/checkout v7.0.1 and actions/setup-go v7.1.0. It pins Go
+The local workflow uses actions/checkout v7.0.1 and actions/setup-go v7.1.0. It pins Go
 1.27.5 and golangci-lint 2.16.0, downloads dependencies and caches sums
-for every discovered module, then runs `make check`, `make test-integration` and `make test-e2e` on
+for every discovered module, then runs `make check`, `make test-integration` `make test-e2e` and `make downstream-matrix` on
 Linux and macOS. Make resolves tools from PATH and verifies the scanner version.
 All modules, including examples and tooling, participate in release discovery.
 
@@ -82,3 +82,22 @@ ControlSpec, PolicyConfig and ext.RuleConfig intentionally support optional fiel
 with zero meaning unset; their exact types are excluded from exhaustive struct
 initialization. Constructors and FinishReport normalize those fields. Other
 implementation structs remain checked; shared rules and thresholds are unchanged.
+
+## Running CI locally
+
+GitHub workflow 253333789 is disabled. Keep `.github/workflows/ci.yml` in Git.
+Use act 0.2.97 and Docker Engine 29.9.2 on arm64 with the default Unix socket.
+Run `make act` from a committed checkout. The script clones HEAD into a
+temporary directory, uses an empty HOME and loads no personal event secrets.
+It selects only ci.yml, job check on ubuntu-latest (linux/arm64), using
+`catthehacker/ubuntu@sha256:6a02a73c40afee2b08159858a4c57fc1977da4c6f53a2e9b807f7677f16616f1`.
+The fixtures exercise a PR to main, a push to main and a synthetic v* tag.
+Check for all steps and job success in each log. No tag is created.
+
+On a native Mac run the same event-independent commands once per SHA from
+a clean clone, in order: `make setup`, `make check`, `make test-integration`,
+`make test-e2e`, `make downstream-matrix`. The last target copies tests into
+four temporary external modules using the published release in conformance.json.
+It checks go list -m all, rejects replacements, skips and version drift, and
+runs both tagged suites. See the [contract](../integration/downstream/README.md).
+Use test-integration separately for local replacements and candidate archives.

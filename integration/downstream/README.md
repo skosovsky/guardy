@@ -213,3 +213,23 @@ Toolsy v0.22.1 rejects malformed JSON before invoking the supplied binder.
 Expect a non-retryable `SCHEMA_INVALID` without a Guardy policy failure.
 Direct binder calls still preserve the syntax error. See
 `TestIntegrationCorrectionCauses` for both paths.
+
+## Compatibility contract
+
+Run `make downstream-matrix` from the repository root. The supported floor is
+[Prompty v0.18.0](https://github.com/skosovsky/prompty/tree/v0.18.0) with
+[Toolsy v0.22.1](https://github.com/skosovsky/toolsy/tree/v0.22.1).
+Test each independently against [Prompty v0.18.4](https://github.com/skosovsky/prompty/tree/v0.18.4)
+and [Toolsy v0.22.4](https://github.com/skosovsky/toolsy/tree/v0.22.4) on Go 1.27.5.
+These four points describe the tested range. Upstream maintenance of older
+patches is unspecified. Recheck on new tags or changes to either contract.
+
+Toolsy ArgsBinder must keep Raw and Value consistent after edits. Approval
+covers the final arguments. Malformed input and denial must cause zero handler
+calls and zero chunks. Public diagnostics must omit private values.
+Prompty Events must reach successful completion before whole-response release.
+Cancellation and producer errors must retain their cause, close the stream and
+prevent replay. Progressive delivery may retain only the committed prefix.
+The same integration and recipe tests apply to all pairs. Both current APIs
+still use these interfaces, so changing the versions alone exercises the
+candidate API. Keep the minimum if all four selections pass.

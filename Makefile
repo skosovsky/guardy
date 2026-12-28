@@ -92,3 +92,10 @@ check:
 	@set -e; for target in build vet lint test; do \
 		$(MAKE) --no-print-directory "$$target"; \
 	done
+
+.PHONY: downstream-matrix act
+downstream-matrix:
+	@python3 scripts/downstream_matrix.py
+
+act:
+	@bash scripts/act.sh

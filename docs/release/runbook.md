@@ -14,6 +14,12 @@ are rejected. Tests use absolute paths to disposable local bare repositories.
 
 ## Checks before publication
 
+Before release, record the source SHA and all local CI results per
+[verification](../verification.md). Run `make act` and the native macOS
+sequence including `make downstream-matrix`. GitHub CI is disabled. Missing
+jobs block acceptance. The published graph is separate from the isolated
+candidate gate below. Keep both gates.
+
 Save the full source SHA. Run the following sequence with GOWORK=off and
 RELEASE_GATE=1. Save output outside the checkout and stop on failure.
 Allow for a second live run on the candidate. Use authorized test resources only.

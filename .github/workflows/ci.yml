@@ -37,3 +37,5 @@ jobs:
         run: make test-integration
       - name: End-to-end tests
         run: make test-e2e
+      - name: Published downstream compatibility
+        run: make downstream-matrix

@@ -492,7 +492,7 @@ task success, latency and faults separately. There is no live-provider safety cl
 
 ## Development, measurements and release
 
-Use golangci-lint 2.16.0 and govulncheck v1.11.0. CI pins Go 1.27.5.
+Use golangci-lint 2.16.0 and govulncheck v1.11.0. Local CI pins Go 1.27.5. Run `make act` for Linux and the native macOS sequence in [verification](docs/verification.md).
 Make discovers every module and sets `GOWORK=off` and `GOTOOLCHAIN=local`. Run `make setup`, `make check`, `make test-integration` and
 `make test-e2e` sequentially. Unit tests include release protocol fixtures; tagged
 profiles cover actual boundary composition and isolated artifact consumers.
