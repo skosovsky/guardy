@@ -97,7 +97,9 @@ Check for all steps and job success in each log. No tag is created.
 On a native Mac run the same event-independent commands once per SHA from
 a clean clone, in order: `make setup`, `make check`, `make test-integration`,
 `make test-e2e`, `make downstream-matrix`. The last target copies tests into
-four temporary external modules using the published release in conformance.json.
+four temporary external modules using the published baseline v0.16.1.
+After publication use `make downstream-matrix GUARDY_PUBLISHED=v0.16.2`
+to check the new tags. The release field in conformance.json is the candidate.
 It checks go list -m all, rejects replacements, skips and version drift, and
 runs both tagged suites. See the [contract](../integration/downstream/README.md).
 Use test-integration separately for local replacements and candidate archives.

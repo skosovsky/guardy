@@ -16,18 +16,23 @@ PROMPTY = PREFIX + "prompty"
 TOOLSY = PREFIX + "toolsy"
 PLAN = json.loads((SOURCE / "conformance.json").read_text())
 FLOOR = PLAN["published"]
+PUBLISHED = os.environ.get("GUARDY_PUBLISHED", "v0.16.1")
 
 
 def go(directory, *args, capture=False):
-    return subprocess.run(
-        ["go", *args], cwd=directory, check=True, text=True,
+    result = subprocess.run(
+        ["go", *args], cwd=directory, check=False, text=True,
         stdout=subprocess.PIPE if capture else None,
         env=dict(os.environ, GOWORK="off", GOFLAGS="", GOTOOLCHAIN="local"),
-    ).stdout
+    )
+    if capture and result.returncode:
+        print(result.stdout, flush=True)
+    result.check_returncode()
+    return result.stdout
 
 
 def verify(directory, prompt, tool):
-    expected = {GUARD + suffix: PLAN["release"]
+    expected = {GUARD + suffix: PUBLISHED
                 for suffix in ("", "/integration/downstream", "/ext/jsonschema")}
     expected.update({PROMPTY: prompt, TOOLSY: tool})
     for test in SOURCE.glob("*_test.go"):

@@ -1,4 +1,4 @@
-name: CI
+name: Guardy CI
 on:
   push:
     branches: [main]

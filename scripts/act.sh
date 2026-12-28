@@ -27,7 +27,10 @@ for event in pull_request main tag; do
     printf '{"repository":{"full_name":"skosovsky/guardy","default_branch":"main"},"after":"%s",%s}\n' "$sha" "$payload" > "$tmp/event.json"
     code=0
     env -i HOME="$tmp/home" PATH="$PATH" DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}" \
-        act "$trigger" -W .github/workflows/ci.yml -e "$tmp/event.json" \
+        act "$trigger" --env GIT_CONFIG_COUNT=3 --env GIT_CONFIG_KEY_0=commit.gpgSign --env GIT_CONFIG_VALUE_0=false \
+        --env GIT_CONFIG_KEY_1=tag.gpgSign --env GIT_CONFIG_VALUE_1=false \
+        --env GIT_CONFIG_KEY_2=push.gpgSign --env GIT_CONFIG_VALUE_2=false --env GIT_ALLOW_PROTOCOL=https:file \
+        -W .github/workflows/ci.yml -e "$tmp/event.json" \
         -P "ubuntu-latest=$image" --container-architecture linux/arm64 --matrix os:ubuntu-latest \
         --container-daemon-socket - --pull=false --env-file /dev/null --input-file /dev/null \
         --secret-file /dev/null --var-file /dev/null || code=$?
