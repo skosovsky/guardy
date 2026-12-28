@@ -22,6 +22,21 @@ created: 2026-10-12
 
 Архив. Источник — `.cursor/tasks/performance-memory-2026-10-12.md`. Это исторический текст, команды и ссылки относятся к прежней рабочей копии.
 
+### Как повторить исходный замер
+
+[Проверка фаз и замеры Pipeline и Bind](testdata/0028/audit_performance_test.go) и [контрольные замеры JSON](testdata/0028/audit_json_control_test.go) относятся к исходной ревизии до оптимизации. Для сравнения с историческими числами нужны Go 1.27.1, Darwin arm64 и прежние условия измерения. Запускайте из корня репозитория с полной историей, без параллельной нагрузки.
+
+```sh
+set -e
+baseline=$(mktemp -d)
+git -c commit.gpgSign=false -c tag.gpgSign=false -c push.gpgSign=false archive 0a99ffbd296c281b25da7a34acaeb3a029936f0a > "$baseline/source.tar"
+tar -xf "$baseline/source.tar" -C "$baseline"
+cp docs/tasks/testdata/0028/audit_*_test.go "$baseline/"
+GOWORK=off go test -C "$baseline" -run '^TestAudit' -bench '^BenchmarkAudit' -benchmem -benchtime=100ms -count=3 .
+```
+
+В текущей версии постоянные проверки находятся в [pipeline_performance_test.go](../../pipeline_performance_test.go) и [internal/jsondoc/bind_performance_test.go](../../internal/jsondoc/bind_performance_test.go).
+
 ~~~~~~text
 # Снизить временные allocations в guardy Pipeline.Run и JSON Bind
 
