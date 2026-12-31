@@ -81,7 +81,7 @@
 | Описание | Разработка Guardy, расширений и примеров на Debian 12/13 или Ubuntu 24.04 с Bash, C-компилятором и Python 3.9+ | Обычные проверки не требуют сервисов |
 | Репозиторий | github.com/skosovsky/guardy, main | Включает все локальные модули. Рабочий каталог — корень клона |
 | Скрипт установки | Блок ниже | Идемпотентно ставит системные пакеты, Go и инструменты, скачивает зависимости и проверяет сборку. Директив go:generate в репозитории нет |
-| Старт | Прочитать AGENTS.md и ближайшие вложенные AGENTS.md, проверить git status, запустить make check, открыть docs/README.md | Отдельный навык не требуется |
+| Старт | Прочитать AGENTS.md и ближайшие вложенные AGENTS.md, проверить git status, запустить make check, открыть docs/README.md | См. [навык Guardy](../.agents/skills/guardy/SKILL.md) |
 | Доступ к сети | Ограниченный на установке. Для обычного check после установки внешний доступ не нужен. Разрешить loopback и локальные Git-репозитории тестов | Нет внешней БД или API моделей |
 | Домены установки | deb.debian.org и security.debian.org для Debian либо archive.ubuntu.com, security.ubuntu.com, ports.ubuntu.com для Ubuntu и настроенные зеркала образа. dl.google.com для архива Go, proxy.golang.org для модулей, storage.googleapis.com для перенаправлений, sum.golang.org для контрольных сумм | Разрешить HTTPS и HTTP только для настроенных HTTP-зеркал apt |
 | Git и расширенные проверки | github.com, запись только в разрешённую ветку guardy. Для test-integration дополнительно чтение skosovsky/toolsy и skosovsky/prompty, доступ к Go Proxy. Для make vuln и релизной матрицы дополнительно vuln.go.dev | Проверка зафиксированных ревизий и публичной базы |
@@ -92,12 +92,17 @@
 
 ### Скрипт установки из корня клона
 
-Нужны Bash и права root или sudo -n на установку отсутствующих системных пакетов. Поддерживаются Linux amd64 и arm64.
+Актуальный Install Script для Cloud с локальным Docker. Нужны Bash, GitHub Releases, Docker Hub и права root или sudo -n для недостающих системных пакетов Linux. Если Docker не предусмотрен, уберите `--with-act`. Для запуска на Mac из корня подойдёт та же команда `bash scripts/install.sh --with-act`. Подробности в [регламенте](verification.md).
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-export GIT_TERMINAL_PROMPT=0
-bash scripts/setup.sh
-make check
+for dir in "$PWD" "$PWD/guardy" /workspace/guardy /workspaces/guardy "$HOME/guardy"; do
+    if [[ -f "$dir/scripts/install.sh" ]] && grep -qxF 'module github.com/skosovsky/guardy' "$dir/go.mod"; then
+        cd "$dir"
+        exec bash scripts/install.sh --with-act
+    fi
+done
+echo 'Guardy checkout with scripts/install.sh not found' >&2
+exit 1
 ```

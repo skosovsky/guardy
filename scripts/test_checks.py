@@ -283,5 +283,60 @@ func BenchmarkParent(b *testing.B) { b.Run("child", func(b *testing.B) { for b.L
         self.assertIn("exit 3", result.stdout)
 
 
+class InstallTest(unittest.TestCase):
+    def test_install(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            shutil.copy("scripts/install.sh", scripts)
+            for script in ("setup", "setup-act", "act"):
+                (scripts / (script + ".sh")).write_text(f'echo {script} "$@"\n')
+            make = root / "make"
+            make.write_text('#!/bin/sh\necho make "$@"\n')
+            make.chmod(0o755)
+            env = dict(os.environ, PATH=tmp + ":" + os.environ["PATH"])
+            cmd = ["bash", str(scripts / "install.sh")]
+            manifest = root / "go.mod"
+            manifest.write_text("module example.invalid/other\n")
+            self.assertNotEqual(subprocess.run(cmd, env=env).returncode, 0)
+            manifest.write_text("module github.com/skosovsky/guardy\n")
+            for args in ([], ["--with-act"]):
+                expected = ["setup", "make modules", "make check"]
+                if args:
+                    expected += ["setup-act", "act --prepare"]
+                output = subprocess.check_output(cmd + args, text=True, env=env)
+                self.assertEqual(output.splitlines(), expected)
+
+
+    def test_prepare(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            docker = Path(tmp) / "docker"
+            docker.write_text("""#!/bin/sh
+case "$1" in
+    context) echo unix:///Users/test/.docker/run/docker.sock ;;
+    info) echo "$ENGINE" ;;
+    pull) echo "$DOCKER_HOST $*" ;;
+    *) exit 1 ;;
+esac
+""")
+            docker.chmod(0o755)
+            for engine, platform in (("linux/x86_64", "amd64"), ("linux/aarch64", "arm64"),
+                                     ("linux/arm64", "arm64"), ("windows/amd64", None)):
+                with self.subTest(engine=engine):
+                    env = dict(os.environ, PATH=tmp + ":" + os.environ["PATH"],
+                               DOCKER_HOST="", DOCKER_CONTEXT="", ENGINE=engine)
+                    result = subprocess.run(["bash", "scripts/act.sh", "--prepare"], env=env,
+                                            capture_output=True, text=True)
+                    if platform:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("unix:///Users/test/.docker/run/docker.sock pull "
+                                      f"--platform linux/{platform} catthehacker/ubuntu@sha256:",
+                                      result.stdout)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("Unsupported Docker", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

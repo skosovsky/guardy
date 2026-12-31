@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bootstrap Debian/Ubuntu or use an existing Go installation on macOS.
+# Bootstrap Debian/Ubuntu and macOS with Command Line Tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export GOWORK=off GOTOOLCHAIN=local GOENV=off GIT_TERMINAL_PROMPT=0
@@ -16,21 +16,30 @@ if [[ $(uname -s) == Linux ]]; then
         "${admin[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates curl git build-essential python3 tar gzip
     fi
-    if [[ $(go env GOVERSION 2>/dev/null || true) != go1.27.5 ]]; then
-        case $(uname -m) in
-            x86_64) arch=amd64; sha=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
-            aarch64|arm64) arch=arm64; sha=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
-            *) echo 'Install Go 1.27.5 for this architecture first' >&2; exit 1 ;;
-        esac
-        stage=$(mktemp -d "$root/install.XXXXXXXX")
-        trap 'rm -rf -- "$stage"' EXIT
-        curl -fsSL --retry 3 "https://dl.google.com/go/go1.27.5.linux-$arch.tar.gz" -o "$stage/go.tgz"
-        echo "$sha  $stage/go.tgz" | sha256sum -c -
-        tar -xzf "$stage/go.tgz" -C "$stage"
-        test ! -e "$root/go" || { echo "Check existing $root/go" >&2; exit 1; }
-        mv "$stage/go" "$root/go"
-        hash -r
+elif [[ $(uname -s) == Darwin ]]; then
+    xcode-select -p >/dev/null || { echo 'Run xcode-select --install first' >&2; exit 1; }
+    if ! python3 -c 'import sys; sys.exit(sys.version_info < (3,9))'; then
+        command -v brew >/dev/null || { echo 'Install Python 3.9+ first' >&2; exit 1; }
+        brew install python
     fi
+fi
+
+if [[ $(go env GOVERSION 2>/dev/null || true) != go1.27.5 ]]; then
+    case "$(uname -s)/$(uname -m)" in
+        Linux/x86_64) platform=linux-amd64; sha=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
+        Linux/aarch64|Linux/arm64) platform=linux-arm64; sha=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
+        Darwin/x86_64) platform=darwin-amd64; sha=830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597 ;;
+        Darwin/arm64) platform=darwin-arm64; sha=fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0 ;;
+        *) echo 'Install Go 1.27.5 for this architecture first' >&2; exit 1 ;;
+    esac
+    stage=$(mktemp -d "$root/install.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    curl -fsSL --retry 3 "https://dl.google.com/go/go1.27.5.$platform.tar.gz" -o "$stage/go.tgz"
+    bash scripts/verify-archive.sh "$stage/go.tgz" "$sha"
+    tar -xzf "$stage/go.tgz" -C "$stage"
+    test ! -e "$root/go" || { echo "Check existing $root/go" >&2; exit 1; }
+    mv "$stage/go" "$root/go"
+    hash -r
 fi
 [[ $(go env GOVERSION) == go1.27.5 ]] || { echo 'Install Go 1.27.5 first' >&2; exit 1; }
 python3 -c 'import sys; assert sys.version_info >= (3,9)'

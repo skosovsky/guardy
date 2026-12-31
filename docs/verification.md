@@ -2,9 +2,16 @@
 
 Make uses Python 3.9+ to inventory Go tests, invoke tools and check their
 results. Discovery covers every go.mod except hidden and vendor trees.
-Make and CI set GOWORK=off and GOTOOLCHAIN=local. Use Go 1.27.5. Run `make setup` to install pinned tools and cache module dependencies.
+Make and CI set GOWORK=off and GOTOOLCHAIN=local. Run `bash scripts/install.sh` from the checkout root for first use. It runs
+`scripts/setup.sh`, `make modules` and `make check`. The last step warms the
+build, race and lint caches. Tests still run fresh. Keep HOME, XDG_CACHE_HOME,
+GOCACHE and GOMODCACHE stable. Make prepends the versioned Guardy bin and
+go/bin directories to PATH. A separate shell may resolve a different system Go.
+Use `make setup` to refresh just the tools and module cache.
 On a minimal Debian or Ubuntu image start with `bash scripts/setup.sh` as root or with noninteractive sudo.
-The script verifies the Go archive digest on Linux amd64 and arm64. It uses a C toolchain for race tests. The offline scanner fixture uses a
+On macOS install Command Line Tools with `xcode-select --install` first.
+If Python 3.9+ is missing, setup uses an existing Homebrew installation.
+Setup verifies SHA-256 for Go 1.27.5 on Linux and macOS, amd64 and arm64. It uses a C toolchain for race tests. The offline scanner fixture uses a
 synthetic vulnerability database.
 
 | Command | Scope |
@@ -86,16 +93,28 @@ implementation structs remain checked; shared rules and thresholds are unchanged
 ## Running CI locally
 
 GitHub workflow 253333789 is disabled. Keep `.github/workflows/ci.yml` in Git.
-Use act 0.2.97 and Docker Engine 29.9.2 on arm64 with the default Unix socket.
+Start Docker Engine or Docker Desktop with a local Unix socket. Run
+`bash scripts/install.sh --with-act` to also install act 0.2.97 from GitHub
+Releases with SHA-256 verification and pull the pinned image from Docker Hub.
+The Docker engine determines linux/amd64 or linux/arm64. The active context
+or DOCKER_HOST supplies the socket. Docker stores the image and setup keeps the CLI under Guardy's tool directory.
+act keeps actions and workflow caches under
+`${XDG_CACHE_HOME:-$HOME/.cache}/guardy/act/linux/<architecture>` across runs.
+On Linux the cache service uses loopback with host networking.
+Actions, Go dependencies inside the container and downstream tests still need
+network access. Run only one copy of act at a time to avoid volume conflicts.
+The runner forwards simple HTTP(S) proxy URLs without credentials. When
+SSL_CERT_FILE points to /etc/ssl/certs/ca-certificates.crt, it mounts that
+system bundle read-only for the container.
 Run `make act` from a committed checkout. The script clones HEAD into a
 temporary directory, uses an empty HOME and loads no personal event secrets.
-It selects only ci.yml, job check on ubuntu-latest (linux/arm64), using
+It selects only ci.yml, job check on ubuntu-latest (Linux), using
 `catthehacker/ubuntu@sha256:6a02a73c40afee2b08159858a4c57fc1977da4c6f53a2e9b807f7677f16616f1`.
 The fixtures exercise a PR to main, a push to main and a synthetic v* tag.
 Check for all steps and job success in each log. No tag is created.
 
 On a native Mac run the same event-independent commands once per SHA from
-a clean clone, in order: `make setup`, `make check`, `make test-integration`,
+a clean clone, in order: `bash scripts/install.sh`, `make test-integration`,
 `make test-e2e`, `make downstream-matrix`. The last target copies tests into
 four temporary external modules using the published baseline v0.16.1.
 After publication use `make downstream-matrix GUARDY_PUBLISHED=v0.16.2`
